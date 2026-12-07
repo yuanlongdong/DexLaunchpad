@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {Script, console2} from "forge-std/Script.sol";
+import {DexLaunchpadHook} from "../src/hooks/DexLaunchpadHook.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+
+/// @notice CREATE2 deployment script for the address-bit constrained v4 hook.
+/// @dev Set PRIVATE_KEY, POOL_MANAGER, and TREASURY in the local environment.
+///      Never commit a .env file or expose the private key.
+contract DeployDexLaunchpadHook is Script {
+    uint160 internal constant HOOK_MASK = (1 << 14) - 1;
+    uint160 internal constant REQUIRED_FLAGS = (1 << 6) | (1 << 2);
+    uint256 internal constant MAX_SALT_SEARCH = 1_000_000;
+
+    function run() external returns (DexLaunchpadHook hook) {
+        uint256 privateKey = vm.envUint("PRIVATE_KEY");
+        address deployer = vm.addr(privateKey);
+        address poolManagerAddress = vm.envAddress("POOL_MANAGER");
+        address treasury = vm.envAddress("TREASURY");
+
+        require(poolManagerAddress.code.length != 0, "POOL_MANAGER_HAS_NO_CODE");
+        require(treasury != address(0), "ZERO_TREASURY");
+
+        bytes memory initCode = abi.encodePacked(
+            type(DexLaunchpadHook).creationCode,
+            abi.encode(IPoolManager(poolManagerAddress), treasury)
+        );
+        bytes32 initCodeHash = keccak256(initCode);
+        (bytes32 salt, address predicted) = _mineSalt(deployer, initCodeHash);
+
+        console2.log("CREATE2 deployer:", deployer);
+        console2.log("PoolManager:", poolManagerAddress);
+        console2.log("Treasury:", treasury);
+        console2.log("Mined salt:");
+        console2.logBytes32(salt);
+        console2.log("Predicted hook:", predicted);
+
+        vm.startBroadcast(privateKey);
+        hook = new DexLaunchpadHook{salt: salt}(
+            IPoolManager(poolManagerAddress), treasury
+        );
+        vm.stopBroadcast();
+
+        require(address(hook) == predicted, "CREATE2_ADDRESS_MISMATCH");
+        require((uint160(address(hook)) & HOOK_MASK) == REQUIRED_FLAGS, "HOOK_FLAGS_MISMATCH");
+        console2.log("Deployed DexLaunchpadHook:", address(hook));
+    }
+
+    function _mineSalt(address deployer, bytes32 initCodeHash)
+        internal
+        pure
+        returns (bytes32 salt, address predicted)
+    {
+        for (uint256 i; i < MAX_SALT_SEARCH; ++i) {
+            salt = bytes32(i);
+            predicted = address(uint160(uint256(keccak256(
+                abi.encodePacked(bytes1(0xff), deployer, salt, initCodeHash)
+            ))));
+            if ((uint160(predicted) & HOOK_MASK) == REQUIRED_FLAGS) return (salt, predicted);
+        }
+        revert("CREATE2_SALT_NOT_FOUND");
+    }
+}
