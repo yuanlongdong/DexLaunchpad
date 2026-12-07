@@ -18,6 +18,7 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
     address[] private _tokens;
 
     error InvalidAddress();
+    error OwnerTreasuryMustDiffer();
     error InvalidFee();
     error IncorrectCreationFee(uint256 expected, uint256 actual);
     error FeeExceedsMax(uint256 currentFee, uint256 maxFee);
@@ -39,6 +40,7 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
         Ownable(initialOwner_)
     {
         if (treasury_ == address(0)) revert InvalidAddress();
+        if (treasury_ == initialOwner_) revert OwnerTreasuryMustDiffer();
         if (creationFee_ > MAX_CREATION_FEE) revert InvalidFee();
         treasury = treasury_;
         creationFee = creationFee_;
@@ -82,8 +84,15 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
 
     function setTreasury(address payable newTreasury) external onlyOwner {
         if (newTreasury == address(0)) revert InvalidAddress();
+        if (newTreasury == owner()) revert OwnerTreasuryMustDiffer();
         emit TreasuryUpdated(treasury, newTreasury);
         treasury = newTreasury;
+    }
+
+    /// @dev Prevent ownership acceptance from collapsing owner and treasury controls.
+    function _transferOwnership(address newOwner) internal override {
+        if (newOwner != address(0) && newOwner == treasury) revert OwnerTreasuryMustDiffer();
+        super._transferOwnership(newOwner);
     }
 
     function setCreationFee(uint256 newFee) external onlyOwner {
