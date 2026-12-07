@@ -16,6 +16,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      BSC_MAINNET_RPC_URL: ${{ secrets.BSC_MAINNET_RPC_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,6 +44,10 @@ jobs:
 
       - name: Test
         run: forge test -vvv
+
+      - name: BSC mainnet V4 fork integration (optional)
+        if: ${{ env.BSC_MAINNET_RPC_URL != '' }}
+        run: forge test --match-contract BscMainnetV4ForkTest --fork-url "$BSC_MAINNET_RPC_URL" -vvv
 
       - name: Check frontend JavaScript syntax and V4 math
         run: |
