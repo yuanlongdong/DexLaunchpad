@@ -4,6 +4,7 @@ const config = window.DEX_LAUNCHPAD_CONFIG || {};
 document.querySelector(".network").textContent = config.chainName || (Number(config.chainId) === 97 ? "BSC Testnet" : "BNB Smart Chain");
 const FACTORY_ABI = [
   "function creationFee() view returns (uint256)",
+  "function FACTORY_VERSION() view returns (uint256)",
   "function createToken(string name_,string symbol_,uint256 wholeTokenSupply_,uint8 decimals_,uint256 maxFee) payable returns (address)",
   "event TokenCreated(address indexed token,address indexed creator,string name,string symbol,uint256 wholeTokenSupply,uint8 decimals)"
 ];
@@ -84,6 +85,15 @@ async function connectWallet() {
     throw new Error("当前网络上该工厂地址没有合约代码。请核对网络和 Factory Address。");
   }
   factory = new ethers.Contract(config.factoryAddress, FACTORY_ABI, signer);
+  let version;
+  try { version = await factory.FACTORY_VERSION(); }
+  catch { version = 0n; }
+  if (version !== 2n) {
+    factory = undefined;
+    $("create-button").disabled = true;
+    $("create-button").textContent = "需要升级工厂合约";
+    throw new Error("当前 TokenFactory 是旧版本，不支持 maxFee 安全保护。请先部署 V2 工厂并更新 frontend/config.js，暂不可发币。");
+  }
   const fee = await factory.creationFee();
   $("creation-fee").textContent = ethers.formatEther(fee) + " BNB";
   $("create-button").disabled = false;
