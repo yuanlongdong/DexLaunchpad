@@ -4,6 +4,9 @@ pragma solidity ^0.8.26;
 import {Test} from "forge-std/Test.sol";
 import {PoolManager} from "@uniswap/v4-core/src/PoolManager.sol";
 import {TestERC20} from "@uniswap/v4-core/src/test/TestERC20.sol";
+import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
+import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {Currency, CurrencyLibrary} from "@uniswap/v4-core/src/types/Currency.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
@@ -37,6 +40,7 @@ contract DexLaunchpadPositionManagerTest is Test {
     PoolManager internal poolManager;
     MockPermit2 internal permit2;
     PositionManager internal positionManager;
+    PoolSwapTest internal swapRouter;
     TestERC20 internal tokenA;
     TestERC20 internal tokenB;
     DexLaunchpadHook internal hook;
@@ -70,6 +74,9 @@ contract DexLaunchpadPositionManagerTest is Test {
         });
 
         positionManager.initializePool(key, uint160(1 << 96));
+        swapRouter = new PoolSwapTest(IPoolManager(address(poolManager)));
+        tokenA.approve(address(swapRouter), type(uint256).max);
+        tokenB.approve(address(swapRouter), type(uint256).max);
 
         tokenA.approve(address(permit2), type(uint256).max);
         tokenB.approve(address(permit2), type(uint256).max);
@@ -151,6 +158,21 @@ contract DexLaunchpadPositionManagerTest is Test {
         positionManager.modifyLiquidities(abi.encode(mintActions, mintParams), block.timestamp + 1 days);
 
         uint128 liquidityBefore = positionManager.getPositionLiquidity(1);
+
+        // Execute a real swap so the LP position accrues pool swap fees.
+        swapRouter.swap(
+            key,
+            SwapParams({
+                zeroForOne: true,
+                amountSpecified: -int256(1e15),
+                sqrtPriceLimitX96: TickMath.MIN_SQRT_PRICE + 1
+            }),
+            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+            ""
+        );
+        uint256 tokenABeforeCollect = tokenA.balanceOf(address(this));
+        uint256 tokenBBeforeCollect = tokenB.balanceOf(address(this));
+
         bytes memory collectActions = abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR));
         bytes[] memory collectParams = new bytes[](2);
         collectParams[0] = abi.encode(uint256(1), uint256(0), uint128(0), uint128(0), bytes(""));
@@ -159,6 +181,11 @@ contract DexLaunchpadPositionManagerTest is Test {
 
         assertEq(positionManager.getPositionLiquidity(1), liquidityBefore, "zero-liquidity decrease must not reduce LP");
         assertEq(IERC721(address(positionManager)).ownerOf(1), address(this), "creator retains LP NFT");
+        assertGt(
+            tokenA.balanceOf(address(this)) + tokenB.balanceOf(address(this)),
+            tokenABeforeCollect + tokenBBeforeCollect,
+            "collect operation must transfer accrued LP swap fees to creator"
+        );
         assertEq(tokenA.balanceOf(address(positionManager)), 0, "PositionManager must not custody token A");
         assertEq(tokenB.balanceOf(address(positionManager)), 0, "PositionManager must not custody token B");
     }
