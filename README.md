@@ -7,7 +7,7 @@ A BNB Chain token launchpad integrating Uniswap v4.
 The basic launch flow is:
 
 1. User connects MetaMask or another EIP-1193 wallet.
-2. The page checks/switches to BNB Smart Chain mainnet (chain ID 56).
+2. The page checks/switches to the configured BNB Smart Chain network (mainnet 56 or testnet 97).
 3. User enters token name, symbol, whole-token supply and decimals.
 4. The frontend reads the current creation fee from TokenFactory.
 5. User signs one transaction. TokenFactory deploys LaunchToken, mints the full fixed supply to the creator, registers the token and forwards the exact BNB fee to Treasury.
@@ -29,7 +29,7 @@ The wallet connection, BSC chain switching, ethers v6 BrowserProvider/Contract f
 - `frontend/create-token.js`: wallet connection, network check, fee read, transaction submission and event parsing.
 - `frontend/config.js`: set the deployed factory address before publishing.
 
-The frontend is static and uses ethers v6 from jsDelivr, matching the lightweight browser approach already used by PIPU. Serve the `frontend/` directory from a static web host; do not open the HTML directly as a `file://` URL.
+The frontend is static and uses ethers v6 from jsDelivr, matching the lightweight browser approach already used by PIPU. The factory deployment page compiles pinned Solidity sources in the browser and uses the connected wallet to submit the deployment transaction. Serve the `frontend/` directory from a static web host; do not open the HTML directly as a `file://` URL.
 
 ### Network and compiler
 
