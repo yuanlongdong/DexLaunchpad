@@ -111,15 +111,15 @@ try {
     await page.route("https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm", route =>
       route.fulfill({ status: 200, contentType: "text/javascript", body: ethersMock })
     );
-    await page.addInitScript(() => {
+    await page.addInitScript(accountValue => {
       window.ethereum = {
         request: async ({ method }) => {
-          if (method === "eth_requestAccounts") return ["${account}"];
+          if (method === "eth_requestAccounts") return [accountValue];
           throw new Error("Unexpected RPC method: " + method);
         },
         on: () => {}
       };
-    });
+    }, account);
     await page.goto(baseUrl + "/frontend/manage-liquidity.html");
     await page.getByRole("heading", { name: "管理 LP NFT" }).waitFor();
     assert.equal(await page.locator("#load-button").isDisabled(), true);
@@ -150,16 +150,16 @@ try {
         })
       });`
     }));
-    await page.addInitScript(() => {
+    await page.addInitScript(accountValue => {
       window.ethereum = {
         request: async ({ method }) => {
-          if (method === "eth_requestAccounts") return ["${account}"];
+          if (method === "eth_requestAccounts") return [accountValue];
           throw new Error("Unexpected RPC method: " + method);
         },
         on: () => {}
       };
       window.confirm = () => true;
-    });
+    }, account);
     await page.goto(baseUrl + "/frontend/manage-liquidity.html");
     await page.locator("#token-id").fill("1");
     await page.getByRole("button", { name: "连接钱包" }).click();
