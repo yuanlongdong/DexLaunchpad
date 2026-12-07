@@ -111,11 +111,21 @@ async function executeLiquidityChange(liquidityToRemove, label) {
   if (!currentPosition) throw new Error("请先读取 LP NFT");
   const pm = new ethers.Contract(v4.positionManager, POSM_ABI, signer);
   const coder = ethers.AbiCoder.defaultAbiCoder();
+  let amount0Min = 0n;
+  let amount1Min = 0n;
+  if (liquidityToRemove > 0n) {
+    try {
+      amount0Min = ethers.parseUnits($("min-amount0").value.trim() || "0", currentPosition.decimals0);
+      amount1Min = ethers.parseUnits($("min-amount1").value.trim() || "0", currentPosition.decimals1);
+    } catch {
+      throw new Error("最低收回数量格式无效，请检查小数位数");
+    }
+  }
   const actions = ACTION_DECREASE + ACTION_TAKE_PAIR.slice(2);
   const params = [
     coder.encode(
       ["uint256","uint256","uint128","uint128","bytes"],
-      [currentPosition.tokenId, liquidityToRemove, 0, 0, "0x"]
+      [currentPosition.tokenId, liquidityToRemove, amount0Min, amount1Min, "0x"]
     ),
     coder.encode(
       ["address","address","address"],
