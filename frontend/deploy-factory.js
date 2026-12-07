@@ -231,7 +231,6 @@ async function deployFactory() {
 
 $("deploy-button").addEventListener("click", deployFactory);
 $("deploy-network").addEventListener("change", () => {
-  $("deploy-network-label").textContent = Number($("deploy-network").value) === 97 ? "BSC 测试网" : "BSC 主网";
   status("网络已更改。点击部署时钱包会请求切换到所选网络。");
 });
 if (window.ethereum) {
