@@ -115,6 +115,16 @@ async function createLiquidity(event) {
     if (!signer) await connect();
     updateGate();
     if ($("create-pool-button").disabled) throw new Error("V4 未启用：当前网络或 Hook 配置不满足安全检查");
+    const network = await provider.getNetwork();
+    if (network.chainId !== 56n) throw new Error("钱包必须连接 BNB Smart Chain 主网（Chain ID 56）");
+    const hookAddress = ensureAddress(v4.hookAddress, "Hook");
+    if ((BigInt(hookAddress) & 0x3fffn) !== 0x44n) throw new Error("Hook 地址权限位不匹配，拒绝创建池");
+    for (const [label, address] of [["PoolManager",v4.poolManager],["PositionManager",v4.positionManager],["StateView",v4.stateView],["Permit2",v4.permit2],["Hook",hookAddress]]) {
+      const code = await provider.getCode(address);
+      if (!code || code === "0x") throw new Error(label + " 地址没有合约代码，请检查网络配置");
+    }
+    const hook = new ethers.Contract(hookAddress, ["function poolManager() view returns(address)"], provider);
+    if ((await hook.poolManager()).toLowerCase() !== v4.poolManager.toLowerCase()) throw new Error("Hook 绑定的 PoolManager 与配置不一致");
     const tokenAddress = ensureAddress($("token-address").value.trim(), "代币");
     const quoteAddress = ensureAddress($("quote-address").value.trim(), "报价代币");
     if (tokenAddress.toLowerCase() === quoteAddress.toLowerCase()) throw new Error("交易对不能使用同一个代币");
@@ -200,4 +210,6 @@ if (window.ethereum) {
   window.ethereum.on?.("chainChanged",()=>window.location.reload());
 }
 updateGate();
-\nconst tokenFromUrl = new URLSearchParams(window.location.search).get("token");\nif (tokenFromUrl && ethers.isAddress(tokenFromUrl)) $("token-address").value = ethers.getAddress(tokenFromUrl);\n
+
+const tokenFromUrl = new URLSearchParams(window.location.search).get("token");
+if (tokenFromUrl && ethers.isAddress(tokenFromUrl)) $("token-address").value = ethers.getAddress(tokenFromUrl);
