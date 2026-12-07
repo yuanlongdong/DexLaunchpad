@@ -14,10 +14,10 @@ let account = "";
 let switchingNetwork = false;
 
 function status(message, kind = "") {
-  $("status").textContent = message;
-  $("status").dataset.kind = kind;
+  $("deploy-status").textContent = message;
+  $("deploy-status").dataset.kind = kind;
 }
-function networkConfig() { return NETWORKS[Number($("network").value)]; }
+function networkConfig() { return NETWORKS[Number($("deploy-network").value)]; }
 function shortAddress(value) { return value ? value.slice(0, 6) + "..." + value.slice(-4) : ""; }
 
 async function connectWallet() {
@@ -26,9 +26,9 @@ async function connectWallet() {
   provider = new ethers.BrowserProvider(window.ethereum);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
-  $("wallet-status").textContent = shortAddress(account);
-  $("owner").value ||= account;
-  $("treasury").value ||= account;
+  $("deploy-wallet-status").textContent = shortAddress(account);
+  $("deploy-owner").value ||= account;
+  $("deploy-treasury").value ||= account;
   $("deploy-button").disabled = false;
   status("钱包已连接。请核对 Owner、Treasury 和网络后部署。", "success");
 }
@@ -46,7 +46,7 @@ async function switchNetwork() {
         await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
           chainId: net.hex,
           chainName: net.name,
-          nativeCurrency: { name: Number($("network").value) === 97 ? "Testnet BNB" : "BNB", symbol: Number($("network").value) === 97 ? "tBNB" : "BNB", decimals: 18 },
+          nativeCurrency: { name: Number($("deploy-network").value) === 97 ? "Testnet BNB" : "BNB", symbol: Number($("deploy-network").value) === 97 ? "tBNB" : "BNB", decimals: 18 },
           rpcUrls: [net.rpc],
           blockExplorerUrls: [net.explorer]
         }] });
@@ -121,18 +121,18 @@ async function compileFactory() {
 
 async function deployFactory() {
   $("deploy-button").disabled = true;
-  $("connect-button").disabled = true;
-  $("result").hidden = true;
+  $("deploy-connect-button").disabled = true;
+  $("deploy-result").hidden = true;
   try {
     if (!window.ethereum) throw new Error("请先安装 MetaMask");
     if (!signer) await connectWallet();
-    if (Number($("network").value) === 56 && !window.confirm("你选择的是 BSC 主网。部署会消耗真实 BNB，且部署后无法撤销。确认继续吗？")) {
+    if (Number($("deploy-network").value) === 56 && !window.confirm("你选择的是 BSC 主网。部署会消耗真实 BNB，且部署后无法撤销。确认继续吗？")) {
       throw new Error("已取消主网部署");
     }
-    const owner = ethers.getAddress($("owner").value.trim());
-    const treasury = ethers.getAddress($("treasury").value.trim());
+    const owner = ethers.getAddress($("deploy-owner").value.trim());
+    const treasury = ethers.getAddress($("deploy-treasury").value.trim());
     if (owner === ethers.ZeroAddress || treasury === ethers.ZeroAddress) throw new Error("Owner 和 Treasury 不能是零地址");
-    const feeText = $("fee").value.trim();
+    const feeText = $("deploy-fee").value.trim();
     if (!/^(?:0|[0-9]+)(?:\.[0-9]{1,18})?$/.test(feeText)) throw new Error("服务费格式不正确，最多支持 18 位小数");
     const fee = ethers.parseEther(feeText);
     if (fee > ethers.parseEther("1")) throw new Error("创建服务费不能超过 1 BNB");
@@ -150,13 +150,13 @@ async function deployFactory() {
     const address = await deployed.getAddress();
     const txHash = deployed.deploymentTransaction().hash;
     const configSnippet = `window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
-  chainId: ${Number($("network").value)},
+  chainId: ${Number($("deploy-network").value)},
   chainName: "${net.name}",
   rpcUrl: "${net.rpc}",
   explorerUrl: "${net.explorer}",
   factoryAddress: "${address}"
 });`;
-    const result = $("result");
+    const result = $("deploy-result");
     result.replaceChildren();
     const heading = document.createElement("strong");
     heading.textContent = "TokenFactory 部署成功";
@@ -191,16 +191,16 @@ async function deployFactory() {
     status(error?.shortMessage || error?.message || "部署失败", "error");
   } finally {
     $("deploy-button").disabled = !signer;
-    $("connect-button").disabled = false;
+    $("deploy-connect-button").disabled = false;
   }
 }
 
-$("connect-button").addEventListener("click", async () => {
+$("deploy-connect-button").addEventListener("click", async () => {
   try { await connectWallet(); } catch (error) { status(error?.shortMessage || error?.message || "钱包连接失败", "error"); }
 });
 $("deploy-button").addEventListener("click", deployFactory);
-$("network").addEventListener("change", () => {
-  $("network-label").textContent = Number($("network").value) === 97 ? "BSC 测试网" : "BSC 主网";
+$("deploy-network").addEventListener("change", () => {
+  $("deploy-network-label").textContent = Number($("deploy-network").value) === 97 ? "BSC 测试网" : "BSC 主网";
   status("网络已更改。点击部署时钱包会请求切换到所选网络。");
 });
 if (window.ethereum) {
