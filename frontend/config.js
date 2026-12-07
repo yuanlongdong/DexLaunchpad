@@ -4,5 +4,5 @@ window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
   chainName: "BNB Smart Chain Testnet",
   rpcUrl: "https://bsc-testnet-dataseed.bnbchain.org",
   explorerUrl: "https://testnet.bscscan.com",
-  factoryAddress: "0xFE4aac89136F74700d7Bc9C8eAD47E9ad755c4d6"
+  factoryAddress: "0x4772E5dA6FF024841104edDd89a36a89B20FC18C"
 });
