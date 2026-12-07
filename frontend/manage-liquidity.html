@@ -43,6 +43,11 @@
           <option value="100" selected>100%（全部撤出）</option>
         </select>
       </label>
+      <div class="field-row">
+        <label>Token0 最低收回数量<input id="min-amount0" inputmode="decimal" value="0" placeholder="0"></label>
+        <label>Token1 最低收回数量<input id="min-amount1" inputmode="decimal" value="0" placeholder="0"></label>
+      </div>
+      <p>最低收回数量用于防止撤出时收到的代币低于预期。填写 0 表示不设置该币种的最低数量限制；请结合池子价格和滑点谨慎填写。</p>
       <button class="primary" id="withdraw-button" type="button" disabled>撤出流动性并收回代币</button>
       <div id="status" class="status" role="status" aria-live="polite">请先连接钱包。正式 V4 Hook 启用前，管理交易保持禁用。</div>
     </section>
