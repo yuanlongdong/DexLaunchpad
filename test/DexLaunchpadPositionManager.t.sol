@@ -212,7 +212,6 @@ contract DexLaunchpadPositionManagerTest is Test {
         uint256 reverseInputBeforeCollect = reverseInputCurrency.balanceOf(address(this));
         uint256 outputBeforeCollect = outputCurrency.balanceOf(address(this));
         uint256 reverseOutputBeforeCollect = reverseOutputCurrency.balanceOf(address(this));
-        uint256 outputBeforeCollect = outputCurrency.balanceOf(address(this));
 
         bytes memory collectActions = abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR));
         bytes[] memory collectParams = new bytes[](2);
