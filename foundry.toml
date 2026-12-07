@@ -6,6 +6,15 @@ out = "out"
 libs = ["lib"]
 solc_version = "0.8.26"
 optimizer = true
-optimizer_runs = 500
-via_ir = true
+optimizer_runs = 200
 evm_version = "cancun"
+
+additional_compiler_profiles = [
+  { name = "posm", via_ir = true, optimizer_runs = 500 },
+  { name = "test", via_ir = false }
+]
+
+compilation_restrictions = [
+  { paths = "lib/v4-periphery/src/PositionManager.sol", via_ir = true, optimizer_runs = 500 },
+  { paths = "test/**", via_ir = false }
+]
