@@ -33,18 +33,68 @@ try {
       status: 200,
       contentType: "text/javascript",
       body: `
+        const owner = "0xf5490000000000000000000000000000000090dc";
+        const other = "0x1111111111111111111111111111111111111111";
+        const poolManager = "0x2222222222222222222222222222222222222222";
+        const token0 = "0x3333333333333333333333333333333333333333";
+        const token1 = "0x4444444444444444444444444444444444444444";
+        let liquidity = 1000n;
+        let modifyCalls = 0;
+        export const mockState = { get liquidity(){return liquidity;}, get modifyCalls(){return modifyCalls;} };
         export const ethers = {
           ZeroAddress: "0x0000000000000000000000000000000000000000",
           isAddress: value => typeof value === "string" && /^0x[0-9a-fA-F]{40}$/.test(value),
           getAddress: value => value,
+          parseUnits: (value, decimals) => {
+            if (!/^\\d+(\\.\\d*)?$/.test(value)) throw new Error("bad decimal");
+            const [whole, fraction = ""] = value.split(".");
+            if (fraction.length > decimals) throw new Error("too many decimals");
+            return BigInt(whole) * (10n ** BigInt(decimals)) +
+              BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
+          },
+          AbiCoder: { defaultAbiCoder: () => ({ encode: () => "0x1234" }) },
           BrowserProvider: class {
             constructor() {}
-            async getSigner() { return { getAddress: async () => "0xf5490000000000000000000000000000000090dc" }; }
+            async getSigner() { return { getAddress: async () => owner }; }
+            async getNetwork() { return { chainId: 56n }; }
+            async getCode() { return "0x6001"; }
+          },
+          Contract: class {
+            constructor(address) { this.address = address; }
+            async poolManager() { return poolManager; }
+            async ownerOf() { return new URLSearchParams(location.search).get("scenario") === "wrong-owner" ? other : owner; }
+            async getPositionLiquidity() { return liquidity; }
+            async getPoolAndPositionInfo() {
+              const lower = BigInt( -120 );
+              const upper = 120n;
+              const mask = 0xffffffn;
+              const info = ((upper & mask) << 32n) | ((lower & mask) << 8n);
+              return { poolKey: { currency0: token0, currency1: token1, fee: 3000, hooks: "0x0000000000000000000000000000000000000000" }, info };
+            }
+            async symbol() { return this.address === token0 ? "AAA" : "BBB"; }
+            async decimals() { return 18; }
+            async modifyLiquidities() {
+              modifyCalls++;
+              if (modifyCalls === 2) liquidity = 500n;
+              if (modifyCalls === 3) liquidity = 0n;
+              return { wait: async () => ({ status: 1 }) };
+            }
           }
         };
       `
     })
   );
+  await page.route("**/frontend/config.js", route => route.fulfill({
+    status: 200,
+    contentType: "text/javascript",
+    body: `window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
+      chainId: 56, v4: Object.freeze({
+        chainId: 56, enabled: true,
+        poolManager: "0x2222222222222222222222222222222222222222",
+        positionManager: "0x5555555555555555555555555555555555555555"
+      })
+    });`
+  }));
   await page.addInitScript(() => {
     window.ethereum = {
       request: async ({ method }) => {
@@ -53,20 +103,69 @@ try {
       },
       on: () => {}
     };
+    window.confirm = () => true;
   });
-  await page.goto(`http://127.0.0.1:${address.port}/frontend/manage-liquidity.html`);
+
+  const base = `http://127.0.0.1:${address.port}/frontend/manage-liquidity.html`;
+  await page.goto(base);
   await page.getByRole("heading", { name: "管理 LP NFT" }).waitFor();
-  assert.equal(await page.locator("#load-button").isDisabled(), true);
-  assert.equal(await page.locator("#collect-button").isDisabled(), true);
-  assert.equal(await page.locator("#withdraw-button").isDisabled(), true);
   await page.getByRole("button", { name: "连接钱包" }).click();
-  await page.getByText(/已连接：0xf549/).waitFor();
-  assert.equal(await page.locator("#load-button").isDisabled(), true,
-    "load must remain disabled while V4 is disabled");
-  assert.equal(await page.locator("#collect-button").isDisabled(), true);
+  await page.locator("#token-id").fill("7");
+  await page.getByRole("button", { name: "读取 LP NFT" }).click();
+  await page.getByText("AAA / BBB").waitFor();
+  assert.equal(await page.locator("#collect-button").isDisabled(), false);
+  assert.equal(await page.locator("#withdraw-button").isDisabled(), false);
+
+  await page.getByRole("button", { name: "领取 LP 手续费" }).click();
+  await page.getByText(/领取 LP 手续费成功/).waitFor();
+  assert.equal(await page.locator("#collect-button").isDisabled(), false);
+  assert.match(await page.locator("#position-details").textContent(), /当前流动性：1000/);
+
+  await page.locator("#withdraw-percent").selectOption("50");
+  await page.getByRole("button", { name: "撤出流动性并收回代币" }).click();
+  await page.getByText(/撤出流动性成功/).waitFor();
+  assert.match(await page.locator("#position-details").textContent(), /当前流动性：500/);
+
+  await page.locator("#withdraw-percent").selectOption("100");
+  await page.getByRole("button", { name: "撤出流动性并收回代币" }).click();
+  await page.getByText(/撤出流动性成功/).waitFor();
+  assert.match(await page.locator("#position-details").textContent(), /当前流动性：0/);
   assert.equal(await page.locator("#withdraw-button").isDisabled(), true);
-  assert.match(await page.locator("#network-gate").textContent(), /暂未开放/);
-  console.log("LP management browser smoke test passed: wallet connection and disabled V4 transaction gate");
+
+  const wrongOwnerPage = await browser.newPage();
+  await wrongOwnerPage.addInitScript(() => {
+    window.ethereum = {
+      request: async ({ method }) => method === "eth_requestAccounts"
+        ? ["0xf5490000000000000000000000000000000090dc"] : null,
+      on: () => {}
+    };
+  });
+  await wrongOwnerPage.route("https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: `
+      export const ethers = {
+        ZeroAddress:"0x0000000000000000000000000000000000000000",
+        isAddress:v=>typeof v==="string" && /^0x[0-9a-fA-F]{40}$/.test(v), getAddress:v=>v,
+        BrowserProvider:class { async getSigner(){return {getAddress:async()=>"0xf5490000000000000000000000000000000090dc"}}
+          async getNetwork(){return {chainId:56n}} async getCode(){return "0x6001"} },
+        Contract:class { async poolManager(){return "0x2222222222222222222222222222222222222222"}
+          async ownerOf(){return "0x1111111111111111111111111111111111111111"} }
+      };
+    ` }));
+  await wrongOwnerPage.route("**/frontend/config.js", route => route.fulfill({
+    status:200, contentType:"text/javascript",
+    body:`window.DEX_LAUNCHPAD_CONFIG={chainId:56,v4:{chainId:56,enabled:true,
+      poolManager:"0x2222222222222222222222222222222222222222",
+      positionManager:"0x5555555555555555555555555555555555555555"}};`
+  }));
+  await wrongOwnerPage.goto(base + "?scenario=wrong-owner");
+  await wrongOwnerPage.locator("#token-id").fill("7");
+  await wrongOwnerPage.getByRole("button", { name: "读取 LP NFT" }).click();
+  await wrongOwnerPage.getByText(/不是该 LP NFT 的所有者/).waitFor();
+  assert.equal(await wrongOwnerPage.locator("#collect-button").isDisabled(), true);
+  assert.equal(await wrongOwnerPage.locator("#withdraw-button").isDisabled(), true);
+
+  console.log("LP management browser tests passed: wallet connect, NFT read, fee collection, 50%/100% withdrawal, and owner rejection");
+  await wrongOwnerPage.close();
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
