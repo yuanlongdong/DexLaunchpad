@@ -281,6 +281,99 @@ contract DexLaunchpadPositionManagerTest is Test {
         assertEq(tokenB.balanceOf(address(positionManager)), 0, "PositionManager must not custody token B");
     }
 
+    function testCompleteLpLifecycleCollectFeesPartialAndFullWithdraw() public {
+        // 1. Mint an LP position directly to the creator.
+        bytes memory mintActions = abi.encodePacked(uint8(Actions.MINT_POSITION), uint8(Actions.SETTLE_PAIR));
+        bytes[] memory mintParams = new bytes[](2);
+        mintParams[0] = abi.encode(
+            key, int24(-600), int24(600), LIQUIDITY,
+            type(uint128).max, type(uint128).max, address(this), bytes("")
+        );
+        mintParams[1] = abi.encode(key.currency0, key.currency1);
+        positionManager.modifyLiquidities(abi.encode(mintActions, mintParams), block.timestamp + 1 days);
+
+        uint256 tokenId = 1;
+        uint128 initialLiquidity = positionManager.getPositionLiquidity(tokenId);
+        assertGt(initialLiquidity, 0, "mint must create nonzero liquidity");
+        assertEq(IERC721(address(positionManager)).ownerOf(tokenId), address(this), "creator owns NFT");
+
+        // 2. Trade in both directions to accrue LP fees and platform fees.
+        uint256 treasury0Before = key.currency0.balanceOf(TREASURY);
+        uint256 treasury1Before = key.currency1.balanceOf(TREASURY);
+        swapRouter.swap(
+            key,
+            SwapParams({
+                zeroForOne: true,
+                amountSpecified: -int256(1e15),
+                sqrtPriceLimitX96: TickMath.MIN_SQRT_PRICE + 1
+            }),
+            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+            ""
+        );
+        swapRouter.swap(
+            key,
+            SwapParams({
+                zeroForOne: false,
+                amountSpecified: -int256(1e15),
+                sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1
+            }),
+            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+            ""
+        );
+        assertGt(key.currency0.balanceOf(TREASURY), treasury0Before, "currency0 platform fee collected");
+        assertGt(key.currency1.balanceOf(TREASURY), treasury1Before, "currency1 platform fee collected");
+
+        // 3. Collect accrued LP fees without changing liquidity or treasury fees.
+        uint256 creator0BeforeFees = key.currency0.balanceOf(address(this));
+        uint256 creator1BeforeFees = key.currency1.balanceOf(address(this));
+        uint256 treasury0BeforeCollect = key.currency0.balanceOf(TREASURY);
+        uint256 treasury1BeforeCollect = key.currency1.balanceOf(TREASURY);
+        bytes memory collectActions =
+            abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR));
+        bytes[] memory collectParams = new bytes[](2);
+        collectParams[0] = abi.encode(tokenId, uint256(0), uint128(0), uint128(0), bytes(""));
+        collectParams[1] = abi.encode(key.currency0, key.currency1, address(this));
+        positionManager.modifyLiquidities(abi.encode(collectActions, collectParams), block.timestamp + 1 days);
+
+        assertGt(key.currency0.balanceOf(address(this)), creator0BeforeFees, "creator collects currency0 LP fees");
+        assertGt(key.currency1.balanceOf(address(this)), creator1BeforeFees, "creator collects currency1 LP fees");
+        assertEq(positionManager.getPositionLiquidity(tokenId), initialLiquidity, "fee collection preserves liquidity");
+        assertEq(key.currency0.balanceOf(TREASURY), treasury0BeforeCollect, "collect does not alter treasury currency0");
+        assertEq(key.currency1.balanceOf(TREASURY), treasury1BeforeCollect, "collect does not alter treasury currency1");
+
+        // 4. Withdraw half of the remaining liquidity.
+        uint256 halfLiquidity = uint256(initialLiquidity) / 2;
+        uint256 creator0BeforePartial = key.currency0.balanceOf(address(this));
+        uint256 creator1BeforePartial = key.currency1.balanceOf(address(this));
+        bytes memory withdrawActions =
+            abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR));
+        bytes[] memory partialParams = new bytes[](2);
+        partialParams[0] = abi.encode(tokenId, halfLiquidity, uint128(0), uint128(0), bytes(""));
+        partialParams[1] = abi.encode(key.currency0, key.currency1, address(this));
+        positionManager.modifyLiquidities(abi.encode(withdrawActions, partialParams), block.timestamp + 1 days);
+
+        uint128 remainingLiquidity = positionManager.getPositionLiquidity(tokenId);
+        assertEq(remainingLiquidity, uint256(initialLiquidity) - halfLiquidity, "half liquidity remains");
+        assertGt(key.currency0.balanceOf(address(this)), creator0BeforePartial, "partial withdrawal returns currency0");
+        assertGt(key.currency1.balanceOf(address(this)), creator1BeforePartial, "partial withdrawal returns currency1");
+        assertEq(IERC721(address(positionManager)).ownerOf(tokenId), address(this), "creator keeps NFT after partial exit");
+
+        // 5. Withdraw everything left; the empty NFT remains owned by the creator.
+        uint256 creator0BeforeFinal = key.currency0.balanceOf(address(this));
+        uint256 creator1BeforeFinal = key.currency1.balanceOf(address(this));
+        bytes[] memory finalParams = new bytes[](2);
+        finalParams[0] = abi.encode(tokenId, uint256(remainingLiquidity), uint128(0), uint128(0), bytes(""));
+        finalParams[1] = abi.encode(key.currency0, key.currency1, address(this));
+        positionManager.modifyLiquidities(abi.encode(withdrawActions, finalParams), block.timestamp + 1 days);
+
+        assertEq(positionManager.getPositionLiquidity(tokenId), 0, "all liquidity withdrawn");
+        assertGt(key.currency0.balanceOf(address(this)), creator0BeforeFinal, "final exit returns currency0");
+        assertGt(key.currency1.balanceOf(address(this)), creator1BeforeFinal, "final exit returns currency1");
+        assertEq(IERC721(address(positionManager)).ownerOf(tokenId), address(this), "creator retains empty NFT");
+        assertEq(tokenA.balanceOf(address(positionManager)), 0, "PositionManager holds no token A");
+        assertEq(tokenB.balanceOf(address(positionManager)), 0, "PositionManager holds no token B");
+    }
+
     function _deployMinedHook() internal returns (DexLaunchpadHook deployed) {
         bytes memory initCode = abi.encodePacked(
             type(DexLaunchpadHook).creationCode,
