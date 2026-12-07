@@ -30,15 +30,13 @@ jobs:
         with:
           enablement: true
 
-      - name: Prepare static site
+      - name: Validate homepage and frontend JavaScript
         run: |
+          test -f frontend/index.html
+          test -f frontend/home.css
           test -f frontend/create-token.html
-          cp frontend/create-token.html frontend/index.html
-          touch frontend/.nojekyll
-
-      - name: Validate frontend JavaScript syntax
-        run: |
           node --input-type=module --check < frontend/create-token.js
+          touch frontend/.nojekyll
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
