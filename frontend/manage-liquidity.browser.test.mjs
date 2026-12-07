@@ -40,7 +40,9 @@ try {
         const token1 = "0x4444444444444444444444444444444444444444";
         let liquidity = 1000n;
         let modifyCalls = 0;
-        export const mockState = { get liquidity(){return liquidity;}, get modifyCalls(){return modifyCalls;} };
+        const calls = [];
+        export const mockState = { get liquidity(){return liquidity;}, get modifyCalls(){return modifyCalls;}, calls };
+        globalThis.__mockPositionManager = mockState;
         export const ethers = {
           ZeroAddress: "0x0000000000000000000000000000000000000000",
           isAddress: value => typeof value === "string" && /^0x[0-9a-fA-F]{40}$/.test(value),
@@ -52,7 +54,10 @@ try {
             return BigInt(whole) * (10n ** BigInt(decimals)) +
               BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
           },
-          AbiCoder: { defaultAbiCoder: () => ({ encode: () => "0x1234" }) },
+          AbiCoder: { defaultAbiCoder: () => ({ encode: (types, values) =>
+            JSON.stringify({ types, values }, (_key, value) =>
+              typeof value === "bigint" ? value.toString() : value)
+          }) },
           BrowserProvider: class {
             constructor() {}
             async getSigner() { return { getAddress: async () => owner }; }
@@ -73,10 +78,24 @@ try {
             }
             async symbol() { return this.address === token0 ? "AAA" : "BBB"; }
             async decimals() { return 18; }
-            async modifyLiquidities() {
+            async modifyLiquidities(unlockData) {
+              const outer = JSON.parse(unlockData);
+              const actions = outer.values[0];
+              const params = outer.values[1];
+              const decrease = JSON.parse(params[0]);
+              const takePair = JSON.parse(params[1]);
+              const removed = BigInt(decrease.values[1]);
               modifyCalls++;
-              if (modifyCalls === 2) liquidity = 500n;
-              if (modifyCalls === 3) liquidity = 0n;
+              calls.push({
+                actions,
+                tokenId: String(decrease.values[0]),
+                liquidityToRemove: removed.toString(),
+                amount0Min: String(decrease.values[2]),
+                amount1Min: String(decrease.values[3]),
+                recipient: takePair.values[2]
+              });
+              if (removed > liquidity) throw new Error("insufficient liquidity");
+              liquidity -= removed;
               return { wait: async () => ({ status: 1 }) };
             }
           }
@@ -122,6 +141,8 @@ try {
   assert.match(await page.locator("#position-details").textContent(), /当前流动性：1000/);
 
   await page.locator("#withdraw-percent").selectOption("50");
+  await page.locator("#min-amount0").fill("1.25");
+  await page.locator("#min-amount1").fill("2.5");
   await page.getByRole("button", { name: "撤出流动性并收回代币" }).click();
   await page.getByText(/已读取 LP NFT/).waitFor();
   assert.match(await page.locator("#position-details").textContent(), /当前流动性：500/);
@@ -131,6 +152,19 @@ try {
   await page.getByText(/已读取 LP NFT/).waitFor();
   assert.match(await page.locator("#position-details").textContent(), /当前流动性：0/);
   assert.equal(await page.locator("#withdraw-button").isDisabled(), true);
+  const mockResult = await page.evaluate(() => ({
+    liquidity: window.__mockPositionManager.liquidity.toString(),
+    calls: window.__mockPositionManager.calls
+  }));
+  assert.equal(mockResult.liquidity, "0");
+  assert.equal(mockResult.calls.length, 3, "collect, partial withdrawal, and full withdrawal should each submit once");
+  assert.deepEqual(mockResult.calls.map(call => call.actions), ["0x0111", "0x0111", "0x0111"]);
+  assert.deepEqual(mockResult.calls.map(call => call.liquidityToRemove), ["0", "500", "500"]);
+  assert.deepEqual(mockResult.calls.map(call => call.tokenId), ["7", "7", "7"]);
+  assert.ok(mockResult.calls.every(call => call.recipient === "0xf5490000000000000000000000000000000090dc"),
+    "all proceeds must be sent to the connected NFT owner");
+  assert.equal(mockResult.calls[1].amount0Min, "1250000000000000000");
+  assert.equal(mockResult.calls[1].amount1Min, "2500000");
 
   const wrongOwnerPage = await browser.newPage();
   await wrongOwnerPage.addInitScript(() => {
