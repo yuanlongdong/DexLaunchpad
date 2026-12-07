@@ -20,18 +20,23 @@ function status(message, kind = "") {
 function networkConfig() { return NETWORKS[Number($("deploy-network").value)]; }
 function shortAddress(value) { return value ? value.slice(0, 6) + "..." + value.slice(-4) : ""; }
 
-async function connectWallet() {
-  if (!window.ethereum) throw new Error("没有检测到 MetaMask 或兼容钱包");
-  await window.ethereum.request({ method: "eth_requestAccounts" });
-  provider = new ethers.BrowserProvider(window.ethereum);
-  signer = await provider.getSigner();
-  account = ethers.getAddress(await signer.getAddress());
+function connectWallet() {
+  const shared = window.DEX_LAUNCHPAD_WALLET;
+  if (!shared?.signer || !shared?.provider || !shared?.account) {
+    throw new Error("请先在上方“创建代币”区域连接钱包，部署工厂会共用该钱包连接。");
+  }
+  provider = shared.provider;
+  signer = shared.signer;
+  account = shared.account;
   $("deploy-wallet-status").textContent = shortAddress(account);
   $("deploy-owner").value ||= account;
   $("deploy-treasury").value ||= account;
   $("deploy-button").disabled = false;
-  status("钱包已连接。请核对 Owner、Treasury 和网络后部署。", "success");
+  status("已使用上方连接的钱包。请核对 Owner、Treasury 和网络后部署。", "success");
 }
+window.addEventListener("dex-wallet-connected", () => {
+  try { connectWallet(); } catch (error) { status(error.message, "error"); }
+});
 
 async function switchNetwork() {
   const net = networkConfig();
@@ -121,7 +126,6 @@ async function compileFactory() {
 
 async function deployFactory() {
   $("deploy-button").disabled = true;
-  $("deploy-connect-button").disabled = true;
   $("deploy-result").hidden = true;
   try {
     if (!window.ethereum) throw new Error("请先安装 MetaMask");
@@ -191,13 +195,9 @@ async function deployFactory() {
     status(error?.shortMessage || error?.message || "部署失败", "error");
   } finally {
     $("deploy-button").disabled = !signer;
-    $("deploy-connect-button").disabled = false;
   }
 }
 
-$("deploy-connect-button").addEventListener("click", async () => {
-  try { await connectWallet(); } catch (error) { status(error?.shortMessage || error?.message || "钱包连接失败", "error"); }
-});
 $("deploy-button").addEventListener("click", deployFactory);
 $("deploy-network").addEventListener("change", () => {
   $("deploy-network-label").textContent = Number($("deploy-network").value) === 97 ? "BSC 测试网" : "BSC 主网";
