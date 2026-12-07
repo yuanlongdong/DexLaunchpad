@@ -84,7 +84,8 @@ on `main`. The homepage is `frontend/index.html`; the token creation page is
 `frontend/create-token.html`. Both pages and their styles/scripts are published
 without copying one page over the other. Pull requests are checked by
 `.github/workflows/frontend-ci.yml` for required assets, JavaScript syntax,
-local links and basic CSS structure.
+local links and basic CSS structure. Solidity formatting, build and contract tests
+are checked independently by `.github/workflows/solidity-ci.yml`.
 
 Expected project-site URL:
 `https://yuanlongdong.github.io/DexLaunchpad/`
