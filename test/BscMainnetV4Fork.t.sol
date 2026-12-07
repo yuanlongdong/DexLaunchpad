@@ -16,9 +16,9 @@ import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 /// @notice Opt-in integration test against deployed BNB Chain mainnet V4 contracts.
 /// @dev Run with --fork-url $BSC_MAINNET_RPC_URL. This test never broadcasts transactions.
 contract BscMainnetV4ForkTest is Test {
-    address internal constant POOL_MANAGER = 0x28e2ea090877bf75740558f6bfb36a5ffee9e9df;
-    address internal constant POSITION_MANAGER = 0x7a4a5c919ae2541aed11041a1aeee68f1287f95b;
-    address internal constant STATE_VIEW = 0xd13dd3d6e93f276fafc9db9e6bb47c1180aee0c4;
+    address internal constant POOL_MANAGER = 0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF;
+    address internal constant POSITION_MANAGER = 0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b;
+    address internal constant STATE_VIEW = 0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4;
     address internal constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
     address internal constant TREASURY = address(0xBEEF);
     uint256 internal constant SUPPLY = 1e27;
@@ -40,7 +40,7 @@ contract BscMainnetV4ForkTest is Test {
         _assertHasCode(PERMIT2, "Permit2");
 
         manager = IPoolManager(POOL_MANAGER);
-        positionManager = PositionManager(POSITION_MANAGER);
+        positionManager = PositionManager(payable(POSITION_MANAGER));
         assertEq(_readPoolManager(POSITION_MANAGER), POOL_MANAGER, "PositionManager PoolManager mismatch");
         assertEq(_readPoolManager(STATE_VIEW), POOL_MANAGER, "StateView PoolManager mismatch");
 
