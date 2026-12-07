@@ -1,6 +1,7 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
 
 const config = window.DEX_LAUNCHPAD_CONFIG || {};
+document.querySelector(".network").textContent = config.chainName || (Number(config.chainId) === 97 ? "BSC Testnet" : "BNB Smart Chain");
 const FACTORY_ABI = [
   "function creationFee() view returns (uint256)",
   "function createToken(string name_,string symbol_,uint256 wholeTokenSupply_,uint8 decimals_) payable returns (address)",
