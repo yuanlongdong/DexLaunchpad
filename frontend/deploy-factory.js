@@ -11,6 +11,7 @@ const NETWORKS = {
 let provider;
 let signer;
 let account = "";
+let switchingNetwork = false;
 
 function status(message, kind = "") {
   $("status").textContent = message;
@@ -36,17 +37,22 @@ async function switchNetwork() {
   const net = networkConfig();
   const current = await window.ethereum.request({ method: "eth_chainId" });
   if (current.toLowerCase() !== net.hex) {
+    switchingNetwork = true;
     try {
-      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: net.hex }] });
-    } catch (error) {
-      if (error.code !== 4902) throw error;
-      await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
-        chainId: net.hex,
-        chainName: net.name,
-        nativeCurrency: { name: Number($("network").value) === 97 ? "Testnet BNB" : "BNB", symbol: Number($("network").value) === 97 ? "tBNB" : "BNB", decimals: 18 },
-        rpcUrls: [net.rpc],
-        blockExplorerUrls: [net.explorer]
-      }] });
+      try {
+        await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: net.hex }] });
+      } catch (error) {
+        if (error.code !== 4902) throw error;
+        await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
+          chainId: net.hex,
+          chainName: net.name,
+          nativeCurrency: { name: Number($("network").value) === 97 ? "Testnet BNB" : "BNB", symbol: Number($("network").value) === 97 ? "tBNB" : "BNB", decimals: 18 },
+          rpcUrls: [net.rpc],
+          blockExplorerUrls: [net.explorer]
+        }] });
+      }
+    } finally {
+      switchingNetwork = false;
     }
   }
   provider = new ethers.BrowserProvider(window.ethereum);
@@ -120,6 +126,9 @@ async function deployFactory() {
   try {
     if (!window.ethereum) throw new Error("请先安装 MetaMask");
     if (!signer) await connectWallet();
+    if (Number($("network").value) === 56 && !window.confirm("你选择的是 BSC 主网。部署会消耗真实 BNB，且部署后无法撤销。确认继续吗？")) {
+      throw new Error("已取消主网部署");
+    }
     const owner = ethers.getAddress($("owner").value.trim());
     const treasury = ethers.getAddress($("treasury").value.trim());
     if (owner === ethers.ZeroAddress || treasury === ethers.ZeroAddress) throw new Error("Owner 和 Treasury 不能是零地址");
@@ -196,5 +205,7 @@ $("network").addEventListener("change", () => {
 });
 if (window.ethereum) {
   window.ethereum.on?.("accountsChanged", () => window.location.reload());
-  window.ethereum.on?.("chainChanged", () => window.location.reload());
+  window.ethereum.on?.("chainChanged", () => {
+    if (!switchingNetwork) window.location.reload();
+  });
 }
