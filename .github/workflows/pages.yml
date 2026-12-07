@@ -1,12 +1,10 @@
 name: Deploy GitHub Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Solidity CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "frontend/**"
-      - ".github/workflows/pages.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,10 +17,13 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout tested commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -30,7 +31,6 @@ jobs:
           enablement: true
 
       - name: Prepare static site
-
         run: |
           test -f frontend/create-token.html
           cp frontend/create-token.html frontend/index.html
@@ -46,6 +46,7 @@ jobs:
           path: frontend
 
   deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
