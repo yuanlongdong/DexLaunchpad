@@ -40,6 +40,7 @@ jobs:
         run: |
           node --input-type=module --check < frontend/create-token.js
           node --input-type=module --check < frontend/deploy-factory.js
+          node --input-type=module --check < frontend/deploy-compiler-worker.js
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
