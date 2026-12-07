@@ -53,6 +53,9 @@ function signed24(value) {
   return n;
 }
 async function loadPosition() {
+  currentPosition = null;
+  $("collect-button").disabled = true;
+  $("withdraw-button").disabled = true;
   if (!signer) await connect();
   if (!gate()) throw new Error("V4 尚未启用，不能读取生产 LP 管理数据");
   const network = await provider.getNetwork();
@@ -82,6 +85,7 @@ async function loadPosition() {
   const [symbol0, symbol1, decimals0, decimals1] = await Promise.all([
     token0.symbol(), token1.symbol(), token0.decimals(), token1.decimals()
   ]);
+  if (decimals0 > 36 || decimals1 > 36) throw new Error("暂不支持超过 36 位小数的代币");
   currentPosition = {tokenId, key, liquidity:BigInt(liquidity), tickLower, tickUpper,
     symbol0, symbol1, decimals0:Number(decimals0), decimals1:Number(decimals1)};
   $("position-details").replaceChildren();
