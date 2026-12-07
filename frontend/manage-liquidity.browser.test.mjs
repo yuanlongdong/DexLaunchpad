@@ -61,7 +61,9 @@ try {
           BrowserProvider: class {
             constructor() {}
             async getSigner() { return { getAddress: async () => owner }; }
-            async getNetwork() { return { chainId: 56n }; }
+            async getNetwork() {
+              return { chainId: new URLSearchParams(location.search).get("scenario") === "wrong-chain" ? 97n : 56n };
+            }
             async getCode() { return "0x6001"; }
           },
           Contract: class {
@@ -141,6 +143,13 @@ try {
   assert.match(await page.locator("#position-details").textContent(), /当前流动性：1000/);
 
   await page.locator("#withdraw-percent").selectOption("50");
+  await page.locator("#min-amount0").fill("1.0000000000000000001");
+  await page.locator("#min-amount1").fill("2.5");
+  await page.getByRole("button", { name: "撤出流动性并收回代币" }).click();
+  await page.getByText(/最低收回数量格式无效/).waitFor();
+  assert.equal((await page.evaluate(() => window.__mockPositionManager.calls.length)), 1,
+    "invalid slippage precision must not submit a transaction");
+
   await page.locator("#min-amount0").fill("1.25");
   await page.locator("#min-amount1").fill("2.5");
   await page.getByRole("button", { name: "撤出流动性并收回代币" }).click();
@@ -228,7 +237,43 @@ try {
   assert.equal(await disabledPage.locator("#withdraw-button").isDisabled(), true);
   await disabledPage.close();
 
-  console.log("LP management browser tests passed: wallet connect, NFT read, fee collection, 50%/100% withdrawal, owner rejection, and disabled-network gate");
+  const wrongChainPage = await browser.newPage();
+  await wrongChainPage.route("https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: `
+      export const ethers = {
+        ZeroAddress:"0x0000000000000000000000000000000000000000",
+        isAddress:v=>typeof v==="string" && /^0x[0-9a-fA-F]{40}$/.test(v), getAddress:v=>v,
+        BrowserProvider:class {
+          async getSigner(){return {getAddress:async()=>"0xf5490000000000000000000000000000000090dc"}}
+          async getNetwork(){return {chainId:97n}}
+          async getCode(){return "0x6001"}
+        },
+        Contract:class { async poolManager(){return "0x2222222222222222222222222222222222222222"} }
+      };
+    ` }));
+  await wrongChainPage.route("**/frontend/config.js", route => route.fulfill({
+    status:200, contentType:"text/javascript",
+    body:`window.DEX_LAUNCHPAD_CONFIG={chainId:56,v4:{chainId:56,enabled:true,
+      poolManager:"0x2222222222222222222222222222222222222222",
+      positionManager:"0x5555555555555555555555555555555555555555"}};`
+  }));
+  await wrongChainPage.addInitScript(() => {
+    window.ethereum = {
+      request: async ({ method }) => method === "eth_requestAccounts"
+        ? ["0xf5490000000000000000000000000000000090dc"] : null,
+      on: () => {}
+    };
+  });
+  await wrongChainPage.goto(base + "?scenario=wrong-chain");
+  await wrongChainPage.getByRole("button", { name: "连接钱包" }).click();
+  await wrongChainPage.locator("#token-id").fill("7");
+  await wrongChainPage.getByRole("button", { name: "读取 LP NFT" }).click();
+  await wrongChainPage.getByText(/请切换到 BNB Smart Chain 主网/).waitFor();
+  assert.equal(await wrongChainPage.locator("#collect-button").isDisabled(), true);
+  assert.equal(await wrongChainPage.locator("#withdraw-button").isDisabled(), true);
+  await wrongChainPage.close();
+
+  console.log("LP management browser tests passed: wallet connect, NFT read, fee collection, slippage validation, 50%/100% withdrawal, owner rejection, wrong-chain rejection, and disabled-network gate");
   await wrongOwnerPage.close();
 } finally {
   await browser.close();
