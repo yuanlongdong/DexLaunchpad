@@ -2,6 +2,7 @@
 pragma solidity ^0.8.26;
 
 import {Script} from "forge-std/Script.sol";
+import {console2} from "forge-std/console2.sol";
 import {TokenFactory} from "../src/factory/TokenFactory.sol";
 
 /// @notice Deploys the basic token-creation factory on the selected Foundry RPC.
