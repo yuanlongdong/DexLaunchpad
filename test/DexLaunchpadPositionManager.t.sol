@@ -131,8 +131,10 @@ contract DexLaunchpadPositionManagerTest is Test {
 
         assertEq(positionManager.getPositionLiquidity(tokenId), 0, "all liquidity must be removed");
         assertEq(IERC721(address(positionManager)).ownerOf(tokenId), address(this), "creator keeps the empty NFT");
-        assertEq(tokenA.balanceOf(address(this)), tokenABefore, "token A principal returned");
-        assertEq(tokenB.balanceOf(address(this)), tokenBBefore, "token B principal returned");
+        assertLe(tokenA.balanceOf(address(this)), tokenABefore, "token A balance cannot exceed pre-mint balance");
+        assertGe(tokenA.balanceOf(address(this)), tokenABefore - 1, "token A principal returned (at most 1 wei rounding)");
+        assertLe(tokenB.balanceOf(address(this)), tokenBBefore, "token B balance cannot exceed pre-mint balance");
+        assertGe(tokenB.balanceOf(address(this)), tokenBBefore - 1, "token B principal returned (at most 1 wei rounding)");
         assertEq(tokenA.balanceOf(address(positionManager)), 0, "PositionManager must not custody token A");
         assertEq(tokenB.balanceOf(address(positionManager)), 0, "PositionManager must not custody token B");
     }
