@@ -32,7 +32,8 @@ contract BscMainnetV4ForkTest is Test {
     PoolKey internal key;
 
     function setUp() public {
-        assertEq(block.chainid, 56, "must run on BSC mainnet fork");
+        // Keep the opt-in fork test harmless in the ordinary local/CI test suite.
+        if (block.chainid != 56) return;
         _assertHasCode(POOL_MANAGER, "PoolManager");
         _assertHasCode(POSITION_MANAGER, "PositionManager");
         _assertHasCode(STATE_VIEW, "StateView");
@@ -70,6 +71,7 @@ contract BscMainnetV4ForkTest is Test {
     }
 
     function testDeployedBscV4PositionManagerMintsLpNftToCreator() public {
+        if (block.chainid != 56) vm.skip(true);
         uint256 expectedTokenId = positionManager.nextTokenId();
         positionManager.initializePool(key, uint160(1 << 96));
 
