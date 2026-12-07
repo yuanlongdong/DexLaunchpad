@@ -29,8 +29,7 @@ function validAddress(value, label) {
 function gate() {
   const ready = Number(cfg.chainId) === 56 && Number(v4.chainId) === 56 &&
     v4.enabled === true && ethers.isAddress(v4.positionManager || "") &&
-    ethers.isAddress(v4.stateView || "") && ethers.isAddress(v4.hookAddress || "") &&
-    v4.hookAddress !== ethers.ZeroAddress;
+    v4.positionManager !== ethers.ZeroAddress;
   $("network-gate").textContent = ready
     ? "已配置 BSC 主网 V4。连接钱包后可读取和管理该钱包拥有的 LP NFT。"
     : "LP 管理交易暂未开放：正式 Hook 尚未部署/启用，当前配置不会调用主网合约。";
