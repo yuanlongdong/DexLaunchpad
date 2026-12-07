@@ -30,6 +30,9 @@ jobs:
       - name: Build
         run: forge build
 
+      - name: Check Solidity formatting
+        run: forge fmt --check
+
       - name: Test
         run: forge test -vvv
 
