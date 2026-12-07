@@ -223,6 +223,28 @@ contract TokenFactoryTest is Test {
         assertEq(factory.pendingOwner(), address(0));
     }
 
+    function testFuzzOwnershipAndTreasuryRemainDistinct(address proposedOwner) public {
+        vm.assume(proposedOwner != address(0));
+        vm.assume(proposedOwner != treasury);
+
+        factory.transferOwnership(proposedOwner);
+        vm.prank(proposedOwner);
+        factory.acceptOwnership();
+
+        assertEq(factory.owner(), proposedOwner);
+        assertTrue(factory.owner() != factory.treasury());
+    }
+
+    function testFuzzTreasuryCannotBecomeOwner(address proposedTreasury) public {
+        vm.assume(proposedTreasury != address(0));
+        vm.assume(proposedTreasury != factory.owner());
+
+        factory.setTreasury(payable(proposedTreasury));
+
+        assertEq(factory.treasury(), proposedTreasury);
+        assertTrue(factory.owner() != factory.treasury());
+    }
+
     function testCannotTransferOwnershipToTreasury() public {
         factory.transferOwnership(treasury);
         vm.prank(treasury);
