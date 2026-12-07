@@ -16,5 +16,5 @@ additional_compiler_profiles = [
 
 compilation_restrictions = [
   { paths = "lib/v4-periphery/src/PositionManager.sol", via_ir = true, optimizer_runs = 500 },
-  { paths = "test/**", via_ir = false }
+  { paths = "test/**", via_ir = true, optimizer_runs = 500 }
 ]
