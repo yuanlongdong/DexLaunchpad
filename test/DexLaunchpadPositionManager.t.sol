@@ -181,10 +181,37 @@ contract DexLaunchpadPositionManagerTest is Test {
         assertEq(
             platformFee,
             ((netOutput + platformFee) * 25) / 10_000,
-            "platform fee must equal 25 bps of gross swap output"
+            "zeroForOne platform fee must equal 25 bps of gross output"
+        );
+
+        // Reverse direction: exact-input oneForZero must charge currency0 output,
+        // while LP fees accrue in currency1 input.
+        Currency reverseInputCurrency = key.currency1;
+        Currency reverseOutputCurrency = key.currency0;
+        uint256 treasuryReverseBefore = reverseOutputCurrency.balanceOf(TREASURY);
+        BalanceDelta reverseSwapDelta = swapRouter.swap(
+            key,
+            SwapParams({
+                zeroForOne: false,
+                amountSpecified: -int256(1e15),
+                sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1
+            }),
+            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+            ""
+        );
+        uint256 reversePlatformFee = reverseOutputCurrency.balanceOf(TREASURY) - treasuryReverseBefore;
+        uint256 reverseNetOutput = uint256(uint128(reverseSwapDelta.amount0()));
+        assertGt(reversePlatformFee, 0, "oneForZero treasury must receive platform fee");
+        assertEq(
+            reversePlatformFee,
+            ((reverseNetOutput + reversePlatformFee) * 25) / 10_000,
+            "oneForZero platform fee must equal 25 bps of gross output"
         );
 
         uint256 inputBeforeCollect = inputCurrency.balanceOf(address(this));
+        uint256 reverseInputBeforeCollect = reverseInputCurrency.balanceOf(address(this));
+        uint256 outputBeforeCollect = outputCurrency.balanceOf(address(this));
+        uint256 reverseOutputBeforeCollect = reverseOutputCurrency.balanceOf(address(this));
         uint256 outputBeforeCollect = outputCurrency.balanceOf(address(this));
 
         bytes memory collectActions = abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR));
@@ -196,9 +223,15 @@ contract DexLaunchpadPositionManagerTest is Test {
         assertEq(positionManager.getPositionLiquidity(1), liquidityBefore, "zero-liquidity decrease must not reduce LP");
         assertEq(IERC721(address(positionManager)).ownerOf(1), address(this), "creator retains LP NFT");
         uint256 inputFeesCollected = inputCurrency.balanceOf(address(this)) - inputBeforeCollect;
+        uint256 reverseInputFeesCollected =
+            reverseInputCurrency.balanceOf(address(this)) - reverseInputBeforeCollect;
         uint256 outputFeesCollected = outputCurrency.balanceOf(address(this)) - outputBeforeCollect;
-        assertGt(inputFeesCollected, 0, "LP swap fees must be collected in swap input currency");
-        assertEq(outputFeesCollected, 0, "Hook output fee must not be misreported as LP fees");
+        uint256 reverseOutputFeesCollected =
+            reverseOutputCurrency.balanceOf(address(this)) - reverseOutputBeforeCollect;
+        assertGt(inputFeesCollected, 0, "zeroForOne LP fee must accrue in currency0 input");
+        assertGt(reverseInputFeesCollected, 0, "oneForZero LP fee must accrue in currency1 input");
+        assertEq(outputFeesCollected, 0, "zeroForOne Hook fee must not be misreported as LP fees");
+        assertEq(reverseOutputFeesCollected, 0, "oneForZero Hook fee must not be misreported as LP fees");
         assertEq(
             positionManager.getPositionLiquidity(1),
             liquidityBefore,
