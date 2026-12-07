@@ -68,3 +68,12 @@ footer a{color:#9bb5a5;font-weight:800}
  .notice{padding:12px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+
+
+/* Shared separators used by the LP position management sections. */
+.divider {
+  height: 1px;
+  margin: 28px 0;
+  border: 0;
+  background: rgba(148, 180, 166, 0.18);
+}
