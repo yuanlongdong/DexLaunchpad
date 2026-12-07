@@ -158,6 +158,7 @@ try {
       positionManager:"0x5555555555555555555555555555555555555555"}};`
   }));
   await wrongOwnerPage.goto(base + "?scenario=wrong-owner");
+  await wrongOwnerPage.getByRole("button", { name: "连接钱包" }).click();
   await wrongOwnerPage.locator("#token-id").fill("7");
   await wrongOwnerPage.getByRole("button", { name: "读取 LP NFT" }).click();
   await wrongOwnerPage.getByText(/不是该 LP NFT 的所有者/).waitFor();
