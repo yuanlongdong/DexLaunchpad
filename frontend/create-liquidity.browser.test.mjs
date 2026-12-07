@@ -49,14 +49,14 @@ function mockEthers(scenario) {
       BrowserProvider:class {
         async getSigner(){return {getAddress:async()=>account};}
         async getNetwork(){return {chainId:${scenario === "wrong-chain" ? "97n" : "56n"}};}
-        async getCode(address){return scenario==="missing-hook-code" && address.toLowerCase()===hookAddress.toLowerCase()?"0x":"0x6001";}
+        async getCode(address){return ${scenario === "missing-hook-code" ? "true" : "false"} && address.toLowerCase()===hookAddress.toLowerCase()?"0x":"0x6001";}
       },
       Contract:class {
         constructor(address){this.address=address;}
         async poolManager(){
-          if(scenario==="pm-binding-mismatch" && this.address.toLowerCase()===pm.toLowerCase())
+          if(${scenario === "pm-binding-mismatch" ? "true" : "false"} && this.address.toLowerCase()===pm.toLowerCase())
             return "0x9999999999999999999999999999999999999999";
-          if(scenario==="hook-binding-mismatch" && this.address.toLowerCase()===hookAddress.toLowerCase())
+          if(${scenario === "hook-binding-mismatch" ? "true" : "false"} && this.address.toLowerCase()===hookAddress.toLowerCase())
             return "0x9999999999999999999999999999999999999999";
           return manager;
         }
