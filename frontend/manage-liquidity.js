@@ -54,6 +54,7 @@ function signed24(value) {
 }
 async function loadPosition() {
   currentPosition = null;
+  $("position-details").hidden = true;
   $("collect-button").disabled = true;
   $("withdraw-button").disabled = true;
   if (!signer) await connect();
