@@ -117,18 +117,18 @@ try {
   assert.equal(await page.locator("#withdraw-button").isDisabled(), false);
 
   await page.getByRole("button", { name: "领取 LP 手续费" }).click();
-  await page.getByText(/领取 LP 手续费成功/).waitFor();
+  await page.getByText(/已读取 LP NFT/).waitFor();
   assert.equal(await page.locator("#collect-button").isDisabled(), false);
   assert.match(await page.locator("#position-details").textContent(), /当前流动性：1000/);
 
   await page.locator("#withdraw-percent").selectOption("50");
   await page.getByRole("button", { name: "撤出流动性并收回代币" }).click();
-  await page.getByText(/撤出流动性成功/).waitFor();
+  await page.getByText(/已读取 LP NFT/).waitFor();
   assert.match(await page.locator("#position-details").textContent(), /当前流动性：500/);
 
   await page.locator("#withdraw-percent").selectOption("100");
   await page.getByRole("button", { name: "撤出流动性并收回代币" }).click();
-  await page.getByText(/撤出流动性成功/).waitFor();
+  await page.getByText(/已读取 LP NFT/).waitFor();
   assert.match(await page.locator("#position-details").textContent(), /当前流动性：0/);
   assert.equal(await page.locator("#withdraw-button").isDisabled(), true);
 
