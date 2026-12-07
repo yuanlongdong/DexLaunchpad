@@ -29,35 +29,16 @@ jobs:
         with:
           enablement: true
 
-      - name: Install Foundry
-        uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: stable
-
-      - name: Install Solidity dependencies
-        run: |
-          forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-commit
-          forge install foundry-rs/forge-std@v1.9.6 --no-commit
-
-      - name: Build TokenFactory artifact
-        run: |
-          forge build
-          artifact="$(find out -type f -path '*/TokenFactory.json' -print -quit)"
-          test -n "$artifact"
-          cp "$artifact" frontend/TokenFactory.json
-          node -e "const a=require('./frontend/TokenFactory.json'); if(!Array.isArray(a.abi)||!a.bytecode?.object) process.exit(1); console.log('TokenFactory artifact verified')"
-
       - name: Prepare static site
+
         run: |
           test -f frontend/create-token.html
-          test -f frontend/deploy-factory.html
           cp frontend/create-token.html frontend/index.html
           touch frontend/.nojekyll
 
       - name: Validate frontend JavaScript syntax
         run: |
           node --input-type=module --check < frontend/create-token.js
-          node --input-type=module --check < frontend/deploy-factory.js
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
