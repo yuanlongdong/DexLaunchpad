@@ -9,6 +9,7 @@ import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 /// @dev Set PRIVATE_KEY, POOL_MANAGER, and TREASURY in the local environment.
 ///      Never commit a .env file or expose the private key.
 contract DeployDexLaunchpadHook is Script {
+    address internal constant BSC_MAINNET_POOL_MANAGER = 0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF;
     uint160 internal constant HOOK_MASK = (1 << 14) - 1;
     uint160 internal constant REQUIRED_FLAGS = (1 << 6) | (1 << 2);
     uint256 internal constant MAX_SALT_SEARCH = 1_000_000;
@@ -19,6 +20,8 @@ contract DeployDexLaunchpadHook is Script {
         address poolManagerAddress = vm.envAddress("POOL_MANAGER");
         address treasury = vm.envAddress("TREASURY");
 
+        require(block.chainid == 56, "BSC_MAINNET_ONLY");
+        require(poolManagerAddress == BSC_MAINNET_POOL_MANAGER, "UNEXPECTED_POOL_MANAGER");
         require(poolManagerAddress.code.length != 0, "POOL_MANAGER_HAS_NO_CODE");
         require(treasury != address(0), "ZERO_TREASURY");
 
