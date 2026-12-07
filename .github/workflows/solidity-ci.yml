@@ -46,6 +46,24 @@ jobs:
       - name: Test
         run: forge test -vvv
 
+      - name: Verify BSC testnet TokenFactory deployment (read-only)
+        run: |
+          RPC="https://bsc-testnet-dataseed.bnbchain.org"
+          FACTORY="0x4772E5dA6FF024841104edDd89a36a89B20FC18C"
+          CHAIN_ID=$(cast chain-id --rpc-url "$RPC")
+          test "$CHAIN_ID" = "97"
+          CODE=$(cast code "$FACTORY" --rpc-url "$RPC")
+          test "$CODE" != "0x"
+          VERSION=$(cast call "$FACTORY" "FACTORY_VERSION()(uint256)" --rpc-url "$RPC")
+          test "$(cast to-dec "$VERSION")" = "2"
+          FEE=$(cast call "$FACTORY" "creationFee()(uint256)" --rpc-url "$RPC")
+          TREASURY=$(cast call "$FACTORY" "treasury()(address)" --rpc-url "$RPC")
+          echo "BSC testnet chainId=$CHAIN_ID"
+          echo "TokenFactory=$FACTORY"
+          echo "FACTORY_VERSION=$VERSION"
+          echo "creationFeeWei=$FEE"
+          echo "treasury=$TREASURY"
+
       - name: BSC mainnet V4 fork integration (optional)
         if: ${{ env.BSC_MAINNET_RPC_URL != '' }}
         run: forge test --match-contract BscMainnetV4ForkTest --fork-url "$BSC_MAINNET_RPC_URL" -vvv
