@@ -34,6 +34,7 @@ const hookValid = "0x7777777777777777777777777777777777770044";
 
 function mockEthers(scenario) {
   return `
+    const scenario = "${scenario}";
     const account = "${account}";
     const pm = "${positionManager}";
     const manager = "${poolManager}";
