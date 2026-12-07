@@ -5,6 +5,12 @@ import {Test} from "forge-std/Test.sol";
 import {TokenFactory} from "../src/factory/TokenFactory.sol";
 import {LaunchToken} from "../src/token/LaunchToken.sol";
 
+contract RejectNativeCurrency {
+    receive() external payable {
+        revert("NO_NATIVE_CURRENCY");
+    }
+}
+
 contract TokenFactoryTest is Test {
     TokenFactory internal factory;
     address internal treasury = address(0xBEEF);
@@ -31,6 +37,30 @@ contract TokenFactoryTest is Test {
         assertEq(treasury.balance, fee);
         assertTrue(factory.isLaunchToken(tokenAddress));
         assertEq(factory.tokenCount(), 1);
+        assertEq(factory.tokenAt(0), tokenAddress);
+    }
+
+    function testSupportsZeroDecimals() public {
+        vm.prank(creator);
+        address tokenAddress = factory.createToken{value: fee}(
+            "Whole Token", "WHOLE", 123_456, 0
+        );
+
+        LaunchToken token = LaunchToken(tokenAddress);
+        assertEq(token.decimals(), 0);
+        assertEq(token.totalSupply(), 123_456);
+        assertEq(token.balanceOf(creator), 123_456);
+    }
+
+    function testSupportsSixDecimals() public {
+        vm.prank(creator);
+        address tokenAddress = factory.createToken{value: fee}(
+            "USD Token", "USDTX", 2_000_000, 6
+        );
+
+        LaunchToken token = LaunchToken(tokenAddress);
+        assertEq(token.decimals(), 6);
+        assertEq(token.totalSupply(), 2_000_000 * 1e6);
     }
 
     function testRevertsOnIncorrectFee() public {
@@ -43,14 +73,77 @@ contract TokenFactoryTest is Test {
         factory.createToken{value: fee - 1}("Example", "EX", 1000, 18);
     }
 
+    function testRevertsWhenOverpayingCreationFee() public {
+        vm.prank(creator);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                TokenFactory.IncorrectCreationFee.selector, fee, fee + 1
+            )
+        );
+        factory.createToken{value: fee + 1}("Example", "EX", 1000, 18);
+    }
+
     function testRevertsOnInvalidDecimals() public {
         vm.prank(creator);
         vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
         factory.createToken{value: fee}("Example", "EX", 1000, 19);
     }
 
+    function testRevertsOnEmptyName() public {
+        vm.prank(creator);
+        vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
+        factory.createToken{value: fee}("", "EX", 1000, 18);
+    }
+
+    function testRevertsOnEmptySymbol() public {
+        vm.prank(creator);
+        vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
+        factory.createToken{value: fee}("Example", "", 1000, 18);
+    }
+
+    function testRevertsOnZeroSupply() public {
+        vm.prank(creator);
+        vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
+        factory.createToken{value: fee}("Example", "EX", 0, 18);
+    }
+
+    function testRevertsWhenTreasuryRejectsFee() public {
+        RejectNativeCurrency rejectingTreasury = new RejectNativeCurrency();
+        TokenFactory rejectingFactory = new TokenFactory(
+            address(this), payable(address(rejectingTreasury)), fee
+        );
+
+        vm.prank(creator);
+        vm.expectRevert(TokenFactory.TreasuryTransferFailed.selector);
+        rejectingFactory.createToken{value: fee}("Example", "EX", 1000, 18);
+
+        assertEq(rejectingFactory.tokenCount(), 0);
+    }
+
     function testOwnerCanUpdateFeeWithinCap() public {
         factory.setCreationFee(0.2 ether);
         assertEq(factory.creationFee(), 0.2 ether);
+    }
+
+    function testNonOwnerCannotUpdateFee() public {
+        vm.prank(creator);
+        vm.expectRevert();
+        factory.setCreationFee(0);
+    }
+
+    function testOwnerCanUpdateTreasury() public {
+        address payable nextTreasury = payable(address(0x1234));
+        factory.setTreasury(nextTreasury);
+        assertEq(factory.treasury(), nextTreasury);
+    }
+
+    function testCannotSetZeroTreasury() public {
+        vm.expectRevert(TokenFactory.InvalidAddress.selector);
+        factory.setTreasury(payable(address(0)));
+    }
+
+    function testCreationFeeCannotExceedCap() public {
+        vm.expectRevert(TokenFactory.InvalidFee.selector);
+        factory.setCreationFee(factory.MAX_CREATION_FEE() + 1);
     }
 }
