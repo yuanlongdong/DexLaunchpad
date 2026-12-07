@@ -87,6 +87,44 @@ contract DexLaunchpadHookPoolManagerTest is Test {
         _assertExactOutputFee(false);
     }
 
+    function testRealPoolManagerPartialExactInputChargesOnlyActualOutputZeroForOne() public {
+        _assertPartialExactInput(true);
+    }
+
+    function testRealPoolManagerPartialExactInputChargesOnlyActualOutputOneForZero() public {
+        _assertPartialExactInput(false);
+    }
+
+    function _assertPartialExactInput(bool zeroForOne) internal {
+        Currency outputCurrency = zeroForOne ? key.currency1 : key.currency0;
+        uint256 treasuryBefore = outputCurrency.balanceOf(TREASURY);
+        int24 limitTick = zeroForOne ? int24(-1) : int24(1);
+        uint256 requestedInput = 1e22;
+
+        BalanceDelta result = swapRouter.swap(
+            key,
+            SwapParams({
+                zeroForOne: zeroForOne,
+                amountSpecified: -int256(requestedInput),
+                sqrtPriceLimitX96: TickMath.getSqrtPriceAtTick(limitTick)
+            }),
+            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+            ""
+        );
+
+        uint256 fee = outputCurrency.balanceOf(TREASURY) - treasuryBefore;
+        int128 actualInputDelta = zeroForOne ? result.amount0() : result.amount1();
+        int128 netOutput = zeroForOne ? result.amount1() : result.amount0();
+
+        assertLt(actualInputDelta, 0, "trader must pay input");
+        assertLt(uint256(uint128(-actualInputDelta)), requestedInput, "swap must be partially filled");
+        assertGt(netOutput, 0, "partial swap must return output");
+        assertGt(fee, 0, "treasury must receive fee");
+
+        uint256 grossOutput = uint256(uint128(netOutput)) + fee;
+        assertEq(fee, (grossOutput * 25) / 10_000, "fee must use actual partial output");
+    }
+
     function _assertExactInputFee(bool zeroForOne) internal {
         Currency outputCurrency = zeroForOne ? key.currency1 : key.currency0;
         uint256 treasuryBefore = outputCurrency.balanceOf(TREASURY);
