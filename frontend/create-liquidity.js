@@ -1,5 +1,5 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
-import { Q96, sqrtRatioAtTick, fullRangeTicks, liquidityForAmounts, sqrtPriceX96FromRatio, parseDecimalUnits } from "./v4-math.js";
+import { Q96, sqrtRatioAtTick, fullRangeTicks, liquidityForAmounts, sqrtPriceX96FromRatio, parseDecimalUnits } from "./v4-math.mjs";
 
 const cfg = window.DEX_LAUNCHPAD_CONFIG || {};
 const v4 = cfg.v4 || {};
