@@ -2,7 +2,7 @@
 
 A BNB Chain token launchpad integrating Uniswap v4.
 
-## Current milestone: one-click token creation (basic)
+## Current milestone: token launch + V4 liquidity workflow foundation
 
 The basic launch flow is:
 
@@ -25,9 +25,11 @@ The wallet connection, BSC chain switching, ethers v6 BrowserProvider/Contract f
 
 ### Frontend
 
-- `frontend/create-token.html`: basic creation page.
-- `frontend/create-token.js`: wallet connection, network check, fee read, transaction submission and event parsing.
-- `frontend/config.js`: set the deployed factory address before publishing.
+- `frontend/create-token.html`: one-click token creation page.
+- `frontend/create-token.js`: wallet connection, network check, fee read, transaction submission and event parsing. Successful creation links directly to liquidity setup with the token address prefilled.
+- `frontend/create-liquidity.html` / `frontend/create-liquidity.js`: separate V4 pool and LP position workflow. It checks the network, deployed contract bytecode, Hook permission bits and Hook PoolManager binding before enabling a transaction.
+- `frontend/v4-math.mjs`: integer-only TickMath and liquidity calculations using BigInt; covered by Node unit tests.
+- `frontend/config.js`: testnet TokenFactory config plus explicitly disabled BSC-mainnet V4 deployment template. Do not enable V4 until the production Hook has been deployed and verified.
 
 The frontend is static and uses ethers v6 from jsDelivr, matching the lightweight browser approach already used by PIPU. The factory deployment page compiles pinned Solidity sources in the browser and uses the connected wallet to submit the deployment transaction. Serve the `frontend/` directory from a static web host; do not open the HTML directly as a `file://` URL.
 
@@ -86,11 +88,11 @@ Expected project-site URL:
 
 If the first Pages workflow reports that Pages is not enabled, open the
 repository **Settings → Pages**, set **Build and deployment → Source** to
-**GitHub Actions**, save, and rerun the Pages workflow. The frontend currently
-has no deployed TokenFactory address in `frontend/config.js`; factory
-deployment and configuration are still required before the token creation
-flow can be used. The factory deployment page itself can be used to deploy
-the factory on BSC Testnet.
+**GitHub Actions**, save, and rerun the Pages workflow. The configured testnet TokenFactory address is already used by the working
+one-click token creation flow. V4 liquidity creation remains intentionally
+disabled in the published config: BSC Testnet has no verified V4 deployment
+configured, and the BSC-mainnet Hook still requires a separately approved
+deployment and fork verification.
 
 ### Browser-based factory deployment
 
@@ -127,6 +129,26 @@ forge script script/DeployTokenFactory.s.sol:DeployTokenFactory \
 
 Copy the deployed TokenFactory address into `frontend/config.js` as `factoryAddress`, then publish the `frontend/` directory.
 
-### Scope limitation
+## Uniswap v4 status and safety gates
 
-This milestone creates tokens only. It does **not** create a Uniswap v4 pool or add liquidity. The project creator receives the entire token supply in their wallet. V4 pool creation, liquidity provisioning, LP position ownership and the trading-fee Hook will be implemented separately and must be tested before being advertised as available.
+The Hook implementation and test suite are in place. CI currently runs 29
+Solidity tests covering TokenFactory, Hook behavior against a real local
+Uniswap v4 PoolManager, and PositionManager LP NFT ownership. The frontend
+also runs syntax checks and integer-math unit tests.
+
+The liquidity page currently supports ERC-20/ERC-20 pools and a full-range LP
+position. The creator supplies both assets and receives the PositionManager
+NFT directly; the platform does not custody tokens or the NFT. The displayed
+platform fee is 0.25% on both swap directions, collected by the Hook.
+
+**Not yet production-enabled:** the Hook has not been deployed to BSC mainnet
+and the frontend V4 config is deliberately disabled. Before enabling it:
+1. Run BSC mainnet-fork tests against the official deployed PoolManager and
+   PositionManager bytecode.
+2. Deploy the Hook with the CREATE2 salt-mining script using the approved
+   treasury and verify the deployed address permission bits and PoolManager.
+3. Verify the Hook and all configured V4 addresses on BscScan.
+4. Obtain explicit approval before any mainnet deployment or transaction.
+
+No mainnet transaction is performed by CI. Never set `v4.enabled=true`
+until all production checks and approvals are complete.
