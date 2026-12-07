@@ -144,8 +144,11 @@ async function executeLiquidityChange(liquidityToRemove, label) {
   if (boundPoolManager.toLowerCase() !== poolManagerAddress.toLowerCase()) {
     throw new Error("PositionManager 绑定的 PoolManager 与配置不一致，已取消操作");
   }
-  if (liquidityToRemove > BigInt(freshLiquidity)) {
+  if (BigInt(freshLiquidity) !== currentPosition.liquidity) {
     throw new Error("LP 仓位流动性已变化，请重新读取后再操作");
+  }
+  if (liquidityToRemove > BigInt(freshLiquidity)) {
+    throw new Error("计划撤出的流动性超过当前仓位，请重新读取后再操作");
   }
   const coder = ethers.AbiCoder.defaultAbiCoder();
   let amount0Min = 0n;
