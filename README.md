@@ -25,8 +25,14 @@ The wallet connection, BSC chain switching, ethers v6 BrowserProvider/Contract f
 
 ### Frontend
 
-- `frontend/create-token.html`: basic creation page.
+- `frontend/index.html`: product homepage and feature navigation.
+- `frontend/home.css`: responsive homepage layout.
+- `frontend/create-token.html` / `frontend/create-token.css`: token creation experience.
 - `frontend/create-token.js`: wallet connection, network check, fee read, transaction submission and event parsing.
+- `frontend/create-liquidity.html` / `frontend/create-liquidity.js`: Uniswap V4 ERC-20/ERC-20 pool initialization, Permit2 approvals and LP NFT minting; the page remains disabled unless a verified mainnet Hook configuration is explicitly enabled.
+- `frontend/manage-liquidity.html` / `frontend/manage-liquidity.js`: owner-checked LP NFT inspection, fee collection and partial/full liquidity withdrawal.
+- `frontend/v4-math.mjs` and `frontend/manage-liquidity-utils.mjs`: integer-only price/liquidity math and LP position helpers.
+- Browser safety tests cover disabled-network gates, wrong-chain and Hook/PoolManager binding rejection, LP ownership checks, and withdrawal limits.
 - `frontend/config.js`: set the deployed factory address before publishing.
 
 The frontend is static and uses ethers v6 from jsDelivr, matching the lightweight browser approach already used by PIPU. TokenFactory deployment is supported through Foundry CLI only; there is no browser-based factory deployment flow. Serve the `frontend/` directory from a static web host; do not open the HTML directly as a `file://` URL.
@@ -77,9 +83,14 @@ testnet factory address in the mainnet configuration.
 ## GitHub Pages deployment
 
 The repository deploys the static frontend from `frontend/` to GitHub Pages
-through `.github/workflows/pages.yml` whenever frontend files change on
-`main`. The workflow creates `index.html` from the token creation page and
-publishes the token creation page and its static assets.
+through `.github/workflows/pages.yml` after the Solidity CI workflow succeeds
+on `main`. The homepage is `frontend/index.html`; the token creation page is
+`frontend/create-token.html`. Both pages and their styles/scripts are published
+without copying one page over the other. Pull requests are checked by
+`.github/workflows/frontend-ci.yml` for all four pages, JavaScript syntax,
+local links, CSS structure, integer-math unit tests and Playwright browser safety
+tests. Solidity formatting, build and contract tests are checked independently by
+`.github/workflows/solidity-ci.yml`.
 
 Expected project-site URL:
 `https://yuanlongdong.github.io/DexLaunchpad/`

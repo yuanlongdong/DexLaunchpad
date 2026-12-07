@@ -112,9 +112,7 @@ contract TokenFactoryTest is Test {
         vm.prank(creator);
 
         if (currentFee > maxFee) {
-            vm.expectRevert(
-                abi.encodeWithSelector(TokenFactory.FeeExceedsMax.selector, currentFee, maxFee)
-            );
+            vm.expectRevert(abi.encodeWithSelector(TokenFactory.FeeExceedsMax.selector, currentFee, maxFee));
             factory.createToken{value: currentFee}("Fuzz Token", "FUZ", 1, 18, maxFee);
             assertEq(factory.tokenCount(), 0);
         } else {

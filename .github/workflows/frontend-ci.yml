@@ -1,0 +1,116 @@
+name: Frontend CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate required pages and assets
+        run: |
+          test -f frontend/index.html
+          test -f frontend/home.css
+          test -f frontend/create-token.html
+          test -f frontend/create-token.css
+          test -f frontend/create-token.js
+          test -f frontend/create-liquidity.html
+          test -f frontend/create-liquidity.js
+          test -f frontend/manage-liquidity.html
+          test -f frontend/manage-liquidity.js
+          test -f frontend/v4-math.mjs
+          test -f frontend/manage-liquidity-utils.mjs
+          test -f frontend/config.js
+
+      - name: Check JavaScript syntax
+        run: |
+          node --input-type=module --check < frontend/create-token.js
+          node --input-type=module --check < frontend/create-liquidity.js
+          node --input-type=module --check < frontend/manage-liquidity.js
+          node --check frontend/config.js
+          node frontend/v4-math.test.mjs
+          node frontend/manage-liquidity-utils.test.mjs
+
+      - name: Validate HTML links and page structure
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import re
+
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = set()
+                  self.links = []
+                  self.has_title = False
+                  self.title_open = False
+                  self.has_main = False
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if "id" in attrs:
+                      self.ids.add(attrs["id"])
+                  if tag == "a" and "href" in attrs:
+                      self.links.append(attrs["href"])
+                  if tag == "title":
+                      self.title_open = True
+                  if tag == "main":
+                      self.has_main = True
+              def handle_endtag(self, tag):
+                  if tag == "title":
+                      self.title_open = False
+              def handle_data(self, data):
+                  if self.title_open and data.strip():
+                      self.has_title = True
+
+          for path in (Path("frontend/index.html"), Path("frontend/create-token.html"), Path("frontend/create-liquidity.html"), Path("frontend/manage-liquidity.html")):
+              parser = Page()
+              parser.feed(path.read_text(encoding="utf-8"))
+              assert parser.has_title, f"{path}: missing title"
+              assert parser.has_main, f"{path}: missing main element"
+              for href in parser.links:
+                  if href.startswith("#"):
+                      assert href[1:] in parser.ids, f"{path}: unresolved anchor {href}"
+                  elif href.startswith("./"):
+                      target = path.parent / href[2:].split("#", 1)[0].split("?", 1)[0]
+                      assert target.exists(), f"{path}: missing local asset {href}"
+              print(f"Validated {path}")
+          PY
+
+      - name: Check CSS syntax basics
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for path in Path("frontend").glob("*.css"):
+              text = path.read_text(encoding="utf-8")
+              assert text.count("{") == text.count("}"), f"Unbalanced CSS braces: {path}"
+              print(f"Checked {path}")
+          PY
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.52.0
+          npx playwright install --with-deps chromium
+
+      - name: Run liquidity browser safety tests
+        run: |
+          node frontend/create-liquidity.browser.test.mjs
+          node frontend/manage-liquidity.browser.test.mjs
