@@ -134,7 +134,7 @@ try {
 
   const base = `http://127.0.0.1:${address.port}/frontend/manage-liquidity.html`;
   await page.goto(base);
-  await page.getByRole("heading", { name: "管理 LP NFT" }).waitFor();
+  await page.getByRole("heading", { name: "你的流动性，" }).waitFor();
   await page.getByRole("button", { name: "连接钱包" }).click();
   await page.locator("#token-id").fill("7");
   await page.getByRole("button", { name: "读取 LP NFT" }).click();
