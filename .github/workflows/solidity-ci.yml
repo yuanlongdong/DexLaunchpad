@@ -55,6 +55,8 @@ jobs:
           node --input-type=module --check < frontend/create-token.js
           node --input-type=module --check < frontend/create-liquidity.js
           node --input-type=module --check < frontend/manage-liquidity.js
+          node --input-type=module --check < frontend/manage-liquidity-utils.mjs
           node --input-type=module --check < frontend/v4-math.mjs
+          node frontend/manage-liquidity-utils.test.mjs
           node frontend/v4-math.test.mjs
           node --input-type=module --check < frontend/deploy-factory.js
