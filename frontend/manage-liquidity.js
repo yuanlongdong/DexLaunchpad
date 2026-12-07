@@ -1,4 +1,5 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
+import { decodePositionTicks, liquidityForPercent, assertUint128 } from "./manage-liquidity-utils.mjs";
 
 const cfg = window.DEX_LAUNCHPAD_CONFIG || {};
 const v4 = cfg.v4 || {};
@@ -48,11 +49,6 @@ async function connect() {
   $("wallet-status").textContent = "已连接：" + account.slice(0,6) + "…" + account.slice(-4);
   gate();
 }
-function signed24(value) {
-  let n = Number(value & 0xffffffn);
-  if (n & 0x800000) n -= 0x1000000;
-  return n;
-}
 async function loadPosition() {
   currentPosition = null;
   $("position-details").hidden = true;
@@ -85,9 +81,7 @@ async function loadPosition() {
     pm.getPoolAndPositionInfo(tokenId)
   ]);
   const key = position.poolKey;
-  const info = BigInt(position.info);
-  const tickLower = signed24((info >> 8n) & 0xffffffn);
-  const tickUpper = signed24((info >> 32n) & 0xffffffn);
+  const {tickLower, tickUpper} = decodePositionTicks(position.info);
   const [token0, token1] = await Promise.all([
     new ethers.Contract(key.currency0, ERC20_ABI, provider),
     new ethers.Contract(key.currency1, ERC20_ABI, provider)
@@ -132,8 +126,11 @@ async function executeLiquidityChange(liquidityToRemove, label) {
   }
   const pmAddress = validAddress(v4.positionManager, "PositionManager");
   const poolManagerAddress = validAddress(v4.poolManager, "PoolManager");
-  const pmCode = await provider.getCode(pmAddress);
+  const [pmCode, poolManagerCode] = await Promise.all([
+    provider.getCode(pmAddress), provider.getCode(poolManagerAddress)
+  ]);
   if (!pmCode || pmCode === "0x") throw new Error("PositionManager 合约代码不可用");
+  if (!poolManagerCode || poolManagerCode === "0x") throw new Error("PoolManager 合约代码不可用");
   const pm = new ethers.Contract(pmAddress, POSM_ABI, signer);
   const [owner, boundPoolManager, freshLiquidity] = await Promise.all([
     pm.ownerOf(currentPosition.tokenId),
@@ -155,8 +152,14 @@ async function executeLiquidityChange(liquidityToRemove, label) {
   let amount1Min = 0n;
   if (liquidityToRemove > 0n) {
     try {
-      amount0Min = ethers.parseUnits($("min-amount0").value.trim() || "0", currentPosition.decimals0);
-      amount1Min = ethers.parseUnits($("min-amount1").value.trim() || "0", currentPosition.decimals1);
+      amount0Min = assertUint128(
+        ethers.parseUnits($("min-amount0").value.trim() || "0", currentPosition.decimals0),
+        "Token0 最低收回数量"
+      );
+      amount1Min = assertUint128(
+        ethers.parseUnits($("min-amount1").value.trim() || "0", currentPosition.decimals1),
+        "Token1 最低收回数量"
+      );
     } catch {
       throw new Error("最低收回数量格式无效，请检查小数位数");
     }
@@ -191,10 +194,7 @@ async function withdrawLiquidity() {
     if (!currentPosition) await loadPosition();
     const percent = Number($("withdraw-percent").value);
     if (!Number.isInteger(percent) || percent < 1 || percent > 100) throw new Error("撤出比例必须在 1% 到 100% 之间");
-    const remove = percent === 100
-      ? currentPosition.liquidity
-      : currentPosition.liquidity * BigInt(percent) / 100n;
-    if (remove <= 0n) throw new Error("本次撤出流动性为 0，请提高撤出比例");
+    const remove = liquidityForPercent(currentPosition.liquidity, percent);
     if (!window.confirm("确定从 LP NFT #" + currentPosition.tokenId + " 撤出 " + percent + "% 流动性？代币将直接返回当前钱包。")) return;
     await executeLiquidityChange(remove, "撤出流动性");
   } catch (e) { status(e?.shortMessage || e?.message || "撤出流动性失败", "error"); }
