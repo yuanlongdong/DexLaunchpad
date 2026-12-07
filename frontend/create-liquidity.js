@@ -176,17 +176,30 @@ async function createLiquidity(event) {
       coder.encode(["address","address"],[key.currency0,key.currency1])
     ];
     const unlockData = coder.encode(["bytes","bytes[]"],[actions,params]);
-    const nextId = await pm.nextTokenId();
     setStatus("授权完成，正在提交建池流动性交易。请在钱包中确认。", "pending");
     const tx = await pm.modifyLiquidities(unlockData, Math.floor(Date.now()/1000)+600);
     const receipt = await tx.wait();
     if (!receipt || receipt.status !== 1) throw new Error("添加流动性交易失败");
-    const owner = await pm.ownerOf(nextId);
+    const transferIface = new ethers.Interface(["event Transfer(address indexed from,address indexed to,uint256 indexed tokenId)"]);
+    let mintedId;
+    for (const log of receipt.logs) {
+      if (log.address.toLowerCase() !== v4.positionManager.toLowerCase()) continue;
+      try {
+        const parsed = transferIface.parseLog(log);
+        if (parsed?.name === "Transfer" && parsed.args.from === ethers.ZeroAddress &&
+            parsed.args.to.toLowerCase() === account.toLowerCase()) {
+          mintedId = parsed.args.tokenId;
+          break;
+        }
+      } catch { /* Ignore non-ERC721 logs emitted by PositionManager. */ }
+    }
+    if (mintedId === undefined) throw new Error("交易已确认，但未找到发给当前钱包的 LP NFT Transfer 事件");
+    const owner = await pm.ownerOf(mintedId);
     if (owner.toLowerCase() !== account.toLowerCase()) throw new Error("交易已确认，但 LP NFT 所有者与当前钱包不一致");
     const result = $("result");
     result.replaceChildren();
     const p = document.createElement("p");
-    p.textContent = "流动性创建成功： " + ts + "/" + qs + "；LP NFT #" + nextId.toString();
+    p.textContent = "流动性创建成功： " + ts + "/" + qs + "；LP NFT #" + mintedId.toString();
     const a = document.createElement("p");
     a.textContent = "PoolId：" + poolId;
     const txLine = document.createElement("p");
