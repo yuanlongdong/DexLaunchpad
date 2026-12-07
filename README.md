@@ -29,7 +29,7 @@ The wallet connection, BSC chain switching, ethers v6 BrowserProvider/Contract f
 - `frontend/create-token.js`: wallet connection, network check, fee read, transaction submission and event parsing.
 - `frontend/config.js`: set the deployed factory address before publishing.
 
-The frontend is static and uses ethers v6 from jsDelivr, matching the lightweight browser approach already used by PIPU. The factory deployment page compiles pinned Solidity sources in the browser and uses the connected wallet to submit the deployment transaction. Serve the `frontend/` directory from a static web host; do not open the HTML directly as a `file://` URL.
+The frontend is static and uses ethers v6 from jsDelivr, matching the lightweight browser approach already used by PIPU. TokenFactory deployment is supported through Foundry CLI only; there is no browser-based factory deployment flow. Serve the `frontend/` directory from a static web host; do not open the HTML directly as a `file://` URL.
 
 ### Network and compiler
 
@@ -79,34 +79,16 @@ testnet factory address in the mainnet configuration.
 The repository deploys the static frontend from `frontend/` to GitHub Pages
 through `.github/workflows/pages.yml` whenever frontend files change on
 `main`. The workflow creates `index.html` from the token creation page and
-publishes both the token creation and factory deployment pages.
+publishes the token creation page and its static assets.
 
 Expected project-site URL:
 `https://yuanlongdong.github.io/DexLaunchpad/`
 
 If the first Pages workflow reports that Pages is not enabled, open the
 repository **Settings → Pages**, set **Build and deployment → Source** to
-**GitHub Actions**, save, and rerun the Pages workflow. The frontend currently
-has no deployed TokenFactory address in `frontend/config.js`; factory
-deployment and configuration are still required before the token creation
-flow can be used. The factory deployment page itself can be used to deploy
-the factory on BSC Testnet.
-
-### Browser-based factory deployment
-
-Open `frontend/deploy-factory.html` from an HTTPS static site. Connect MetaMask,
-choose BSC Testnet (97) first, enter the Owner and Treasury addresses and the
-creation fee, then click **Compile and deploy**. The page compiles the pinned
-TokenFactory source in the browser using Solidity 0.8.26, optimizer 200 and
-Cancun EVM settings; it fetches the project's source at a fixed Git commit and
-OpenZeppelin Contracts v5.2.0 source. The compiled bytecode is sent directly
-through the connected wallet. No private key is requested by the page.
-
-After deployment, copy the generated network/factory configuration into
-`frontend/config.js`. Verify the deployed address and transaction on the
-matching BscScan network. Use a trusted HTTPS host and review the deployment
-page source before connecting a wallet. The browser compiler depends on the
-Solidity compiler CDN and GitHub raw source availability.
+**GitHub Actions**, save, and rerun the Pages workflow. Before publishing,
+verify that `frontend/config.js` points to the intended network and deployed
+TokenFactory address.
 
 ### Deploy TokenFactory
 
@@ -125,7 +107,7 @@ forge script script/DeployTokenFactory.s.sol:DeployTokenFactory \
   --rpc-url "$BSC_RPC_URL" --broadcast
 ```
 
-Copy the deployed TokenFactory address into `frontend/config.js` as `factoryAddress`, then publish the `frontend/` directory.
+Copy the deployed TokenFactory address into `frontend/config.js` as `factoryAddress`, then publish the `frontend/` directory. The deployment flow is CLI-only; the repository does not provide an in-browser factory deployment page.
 
 ### Scope limitation
 
