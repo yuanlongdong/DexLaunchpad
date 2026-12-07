@@ -123,7 +123,33 @@ async function loadPosition() {
 }
 async function executeLiquidityChange(liquidityToRemove, label) {
   if (!currentPosition) throw new Error("请先读取 LP NFT");
-  const pm = new ethers.Contract(v4.positionManager, POSM_ABI, signer);
+  if (!signer || !provider || !account) throw new Error("钱包连接已失效，请重新连接");
+  const network = await provider.getNetwork();
+  if (network.chainId !== 56n) throw new Error("网络已变化，请切换回 BNB Smart Chain 主网");
+  const activeAccount = ethers.getAddress(await signer.getAddress());
+  if (activeAccount.toLowerCase() !== account.toLowerCase()) {
+    throw new Error("当前钱包账户已变化，请重新读取 LP NFT");
+  }
+  const pmAddress = validAddress(v4.positionManager, "PositionManager");
+  const poolManagerAddress = validAddress(v4.poolManager, "PoolManager");
+  const pmCode = await provider.getCode(pmAddress);
+  if (!pmCode || pmCode === "0x") throw new Error("PositionManager 合约代码不可用");
+  const pm = new ethers.Contract(pmAddress, POSM_ABI, signer);
+  const [owner, boundPoolManager, freshLiquidity] = await Promise.all([
+    pm.ownerOf(currentPosition.tokenId),
+    pm.poolManager(),
+    pm.getPositionLiquidity(currentPosition.tokenId)
+  ]);
+  if (owner.toLowerCase() !== activeAccount.toLowerCase()) {
+    currentPosition = null;
+    throw new Error("当前钱包已不是该 LP NFT 的所有者，已取消操作");
+  }
+  if (boundPoolManager.toLowerCase() !== poolManagerAddress.toLowerCase()) {
+    throw new Error("PositionManager 绑定的 PoolManager 与配置不一致，已取消操作");
+  }
+  if (liquidityToRemove > BigInt(freshLiquidity)) {
+    throw new Error("LP 仓位流动性已变化，请重新读取后再操作");
+  }
   const coder = ethers.AbiCoder.defaultAbiCoder();
   let amount0Min = 0n;
   let amount1Min = 0n;
