@@ -60,3 +60,9 @@ jobs:
           node frontend/manage-liquidity-utils.test.mjs
           node frontend/v4-math.test.mjs
           node --input-type=module --check < frontend/deploy-factory.js
+
+      - name: Browser smoke test for LP management safety gate
+        run: |
+          npm install --no-save playwright@1.50.0
+          npx playwright install --with-deps chromium
+          node frontend/manage-liquidity.browser.test.mjs
