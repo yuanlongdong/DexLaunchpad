@@ -145,7 +145,7 @@ async function compileFactory() {
     }
   };
   return await new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./deploy-compiler-worker.js", import.meta.url), { type: "module" });
+    const worker = new Worker(new URL("./deploy-compiler-worker.js?v=5818089d", import.meta.url), { type: "module" });
     let settled = false;
     const finish = (callback, value) => {
       if (settled) return;
