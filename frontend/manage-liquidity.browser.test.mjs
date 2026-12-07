@@ -41,7 +41,12 @@ try {
         let liquidity = 1000n;
         let modifyCalls = 0;
         const calls = [];
-        export const mockState = { get liquidity(){return liquidity;}, get modifyCalls(){return modifyCalls;}, calls };
+        export const mockState = {
+          get liquidity(){return liquidity;},
+          set liquidity(value){liquidity = BigInt(value);},
+          get modifyCalls(){return modifyCalls;},
+          calls
+        };
         globalThis.__mockPositionManager = mockState;
         export const ethers = {
           ZeroAddress: "0x0000000000000000000000000000000000000000",
@@ -136,6 +141,15 @@ try {
   await page.getByText("AAA / BBB").waitFor();
   assert.equal(await page.locator("#collect-button").isDisabled(), false);
   assert.equal(await page.locator("#withdraw-button").isDisabled(), false);
+
+  await page.evaluate(() => { window.__mockPositionManager.liquidity = 900n; });
+  await page.getByRole("button", { name: "领取 LP 手续费" }).click();
+  await page.getByText(/LP 仓位流动性已变化，请重新读取/).waitFor();
+  assert.equal((await page.evaluate(() => window.__mockPositionManager.calls.length)), 0,
+    "any liquidity change after the snapshot must block the transaction");
+  await page.evaluate(() => { window.__mockPositionManager.liquidity = 1000n; });
+  await page.getByRole("button", { name: "读取 LP NFT" }).click();
+  await page.getByText(/已读取 LP NFT/).waitFor();
 
   await page.getByRole("button", { name: "领取 LP 手续费" }).click();
   await page.getByText(/已读取 LP NFT/).waitFor();
