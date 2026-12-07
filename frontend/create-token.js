@@ -127,15 +127,28 @@ async function createToken(event) {
     // Read fee immediately before creating the transaction. Passing it as maxFee
     // makes an intervening owner fee increase revert before any token is deployed.
     const maxFee = await factory.creationFee();
-    const balance = await provider.getBalance(account);
-    if (balance < maxFee) throw new Error("钱包 BNB 余额不足以支付创建服务费和 Gas");
     const network = await provider.getNetwork();
     if (Number(network.chainId) !== Number(config.chainId)) throw new Error("钱包网络已变化，请重新连接后重试");
 
-    status("请在钱包中确认创建交易。若服务费在签名前上涨，合约会拒绝超出上限的交易。", "pending");
-    const tx = await factory.createToken(
+    const txRequest = await factory.createToken.populateTransaction(
       values.name, values.symbol, values.supply, values.decimals, maxFee, { value: maxFee }
     );
+    const estimatedGas = await provider.estimateGas({ ...txRequest, from: account });
+    const gasLimit = estimatedGas * 120n / 100n;
+    const feeData = await provider.getFeeData();
+    const gasPrice = feeData.maxFeePerGas ?? feeData.gasPrice;
+    if (gasPrice == null) throw new Error("无法读取当前网络 Gas 价格，请稍后重试");
+    const estimatedGasCost = gasLimit * gasPrice;
+    const balance = await provider.getBalance(account);
+    const requiredBalance = maxFee + estimatedGasCost;
+    if (balance < requiredBalance) {
+      throw new Error(
+        `BNB 余额不足：需要约 ${ethers.formatEther(requiredBalance)} BNB（服务费 + 预估 Gas），当前 ${ethers.formatEther(balance)} BNB`
+      );
+    }
+
+    status("预估费用已通过，请在钱包中确认创建交易。若服务费在签名前上涨，合约会拒绝超出上限的交易。", "pending");
+    const tx = await signer.sendTransaction({ ...txRequest, gasLimit });
     status("交易已提交，正在等待 BNB Chain 确认…", "pending");
     const receipt = await tx.wait();
     if (!receipt || receipt.status !== 1) throw new Error("交易未成功，请在区块浏览器检查交易回执");
