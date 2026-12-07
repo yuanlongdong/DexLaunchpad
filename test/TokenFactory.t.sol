@@ -161,6 +161,41 @@ contract TokenFactoryTest is Test {
         assertEq(factory.treasury(), nextTreasury);
     }
 
+    function testCannotSetTreasuryToOwner() public {
+        vm.expectRevert(TokenFactory.OwnerTreasuryMustDiffer.selector);
+        factory.setTreasury(payable(address(this)));
+    }
+
+    function testCannotConstructWithSameOwnerAndTreasury() public {
+        vm.expectRevert(TokenFactory.OwnerTreasuryMustDiffer.selector);
+        new TokenFactory(address(this), payable(address(this)), fee);
+    }
+
+    function testOwnershipTransferUsesTwoStepAcceptance() public {
+        address nextOwner = address(0xABCD);
+        factory.transferOwnership(nextOwner);
+        assertEq(factory.owner(), address(this));
+        assertEq(factory.pendingOwner(), nextOwner);
+
+        vm.prank(creator);
+        vm.expectRevert();
+        factory.acceptOwnership();
+
+        vm.prank(nextOwner);
+        factory.acceptOwnership();
+        assertEq(factory.owner(), nextOwner);
+        assertEq(factory.pendingOwner(), address(0));
+    }
+
+    function testCannotTransferOwnershipToTreasury() public {
+        factory.transferOwnership(treasury);
+        vm.prank(treasury);
+        vm.expectRevert(TokenFactory.OwnerTreasuryMustDiffer.selector);
+        factory.acceptOwnership();
+        assertEq(factory.owner(), address(this));
+        assertEq(factory.pendingOwner(), treasury);
+    }
+
     function testCannotSetZeroTreasury() public {
         vm.expectRevert(TokenFactory.InvalidAddress.selector);
         factory.setTreasury(payable(address(0)));
