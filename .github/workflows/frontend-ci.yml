@@ -32,12 +32,22 @@ jobs:
           test -f frontend/create-token.html
           test -f frontend/create-token.css
           test -f frontend/create-token.js
+          test -f frontend/create-liquidity.html
+          test -f frontend/create-liquidity.js
+          test -f frontend/manage-liquidity.html
+          test -f frontend/manage-liquidity.js
+          test -f frontend/v4-math.mjs
+          test -f frontend/manage-liquidity-utils.mjs
           test -f frontend/config.js
 
       - name: Check JavaScript syntax
         run: |
           node --input-type=module --check < frontend/create-token.js
+          node --input-type=module --check < frontend/create-liquidity.js
+          node --input-type=module --check < frontend/manage-liquidity.js
           node --check frontend/config.js
+          node frontend/v4-math.test.mjs
+          node frontend/manage-liquidity-utils.test.mjs
 
       - name: Validate HTML links and page structure
         run: |
@@ -71,7 +81,7 @@ jobs:
                   if self.title_open and data.strip():
                       self.has_title = True
 
-          for path in (Path("frontend/index.html"), Path("frontend/create-token.html")):
+          for path in (Path("frontend/index.html"), Path("frontend/create-token.html"), Path("frontend/create-liquidity.html"), Path("frontend/manage-liquidity.html")):
               parser = Page()
               parser.feed(path.read_text(encoding="utf-8"))
               assert parser.has_title, f"{path}: missing title"
@@ -94,3 +104,13 @@ jobs:
               assert text.count("{") == text.count("}"), f"Unbalanced CSS braces: {path}"
               print(f"Checked {path}")
           PY
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.52.0
+          npx playwright install --with-deps chromium
+
+      - name: Run liquidity browser safety tests
+        run: |
+          node frontend/create-liquidity.browser.test.mjs
+          node frontend/manage-liquidity.browser.test.mjs
