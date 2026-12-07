@@ -19,32 +19,52 @@ function status(message, kind = "") {
 function networkConfig() { return NETWORKS[Number($("deploy-network").value)]; }
 function shortAddress(value) { return value ? value.slice(0, 6) + "..." + value.slice(-4) : ""; }
 
-function connectWallet() {
-  const shared = window.DEX_LAUNCHPAD_WALLET;
-  if (!shared?.signer || !shared?.provider || !shared?.account) {
-    throw new Error("请先在上方“创建代币”区域连接钱包，部署工厂会共用该钱包连接。");
+async function connectWallet() {
+  if (!window.ethereum?.request) {
+    throw new Error("未检测到 MetaMask 或兼容钱包。请在钱包内置浏览器中打开本页面。");
   }
-  provider = shared.provider;
-  signer = shared.signer;
-  account = shared.account;
+  // Read the wallet's currently authorized account directly. Do not depend on
+  // another ES module having copied provider/signer objects onto window.
+  const accounts = await window.ethereum.request({ method: "eth_accounts" });
+  if (!Array.isArray(accounts) || accounts.length === 0) {
+    throw new Error("部署区尚未获得钱包授权。请先在上方连接钱包，然后此处会自动同步。");
+  }
+  provider = new ethers.BrowserProvider(window.ethereum);
+  signer = await provider.getSigner(accounts[0]);
+  account = ethers.getAddress(await signer.getAddress());
   $("deploy-wallet-status").textContent = shortAddress(account);
   $("deploy-owner").value ||= account;
   $("deploy-treasury").value ||= account;
   $("deploy-button").disabled = false;
-  status("已使用上方连接的钱包。请核对 Owner、Treasury 和网络后部署。", "success");
+  status("已自动识别上方已授权的钱包。请核对 Owner、Treasury 和网络后部署。", "success");
+  return account;
 }
-function syncSharedWallet() {
-  try { connectWallet(); }
-  catch (error) { status(error.message, "error"); }
+async function syncSharedWallet() {
+  try { await connectWallet(); }
+  catch (error) {
+    $("deploy-wallet-status").textContent = "尚未连接";
+    $("deploy-button").disabled = true;
+    status(error.message, "error");
+  }
 }
 window.DEX_LAUNCHPAD_SYNC_WALLET = syncSharedWallet;
 window.addEventListener("dex-wallet-connected", syncSharedWallet);
 window.addEventListener("DOMContentLoaded", syncSharedWallet);
-
-// 兼容先连接钱包、后完成部署模块初始化的情况。
-if (window.DEX_LAUNCHPAD_WALLET) {
-  try { connectWallet(); } catch (error) { status(error.message, "error"); }
+window.addEventListener("pageshow", syncSharedWallet);
+if (window.ethereum?.on) {
+  window.ethereum.on("connect", syncSharedWallet);
+  window.ethereum.on("accountsChanged", syncSharedWallet);
 }
+window.addEventListener("error", event => {
+  if (event.filename?.includes("deploy-factory")) {
+    status("部署模块运行异常：" + (event.message || "未知脚本错误"), "error");
+  }
+});
+window.addEventListener("unhandledrejection", event => {
+  status("部署模块初始化异常：" + (event.reason?.message || String(event.reason)), "error");
+});
+// Run immediately as well as on lifecycle events; eth_accounts is non-interactive.
+void syncSharedWallet();
 
 async function switchNetwork() {
   const net = networkConfig();
