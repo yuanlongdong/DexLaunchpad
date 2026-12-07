@@ -25,7 +25,7 @@ contract TokenFactoryTest is Test {
     function testCreateTokenMintsWholeSupplyToCreatorAndForwardsFee() public {
         vm.prank(creator);
         address tokenAddress = factory.createToken{value: fee}(
-            "Example Token", "EXT", 1_000_000, 18
+            "Example Token", "EXT", 1_000_000, 18, fee
         );
 
         LaunchToken token = LaunchToken(tokenAddress);
@@ -43,9 +43,8 @@ contract TokenFactoryTest is Test {
     function testSupportsZeroDecimals() public {
         vm.prank(creator);
         address tokenAddress = factory.createToken{value: fee}(
-            "Whole Token", "WHOLE", 123_456, 0
+            "Whole Token", "WHOLE", 123_456, 0, fee
         );
-
         LaunchToken token = LaunchToken(tokenAddress);
         assertEq(token.decimals(), 0);
         assertEq(token.totalSupply(), 123_456);
@@ -55,9 +54,8 @@ contract TokenFactoryTest is Test {
     function testSupportsSixDecimals() public {
         vm.prank(creator);
         address tokenAddress = factory.createToken{value: fee}(
-            "USD Token", "USDTX", 2_000_000, 6
+            "USD Token", "USDTX", 2_000_000, 6, fee
         );
-
         LaunchToken token = LaunchToken(tokenAddress);
         assertEq(token.decimals(), 6);
         assertEq(token.totalSupply(), 2_000_000 * 1e6);
@@ -65,46 +63,70 @@ contract TokenFactoryTest is Test {
 
     function testRevertsOnIncorrectFee() public {
         vm.prank(creator);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                TokenFactory.IncorrectCreationFee.selector, fee, fee - 1
-            )
-        );
-        factory.createToken{value: fee - 1}("Example", "EX", 1000, 18);
+        vm.expectRevert(abi.encodeWithSelector(
+            TokenFactory.IncorrectCreationFee.selector, fee, fee - 1
+        ));
+        factory.createToken{value: fee - 1}("Example", "EX", 1000, 18, fee);
     }
 
     function testRevertsWhenOverpayingCreationFee() public {
         vm.prank(creator);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                TokenFactory.IncorrectCreationFee.selector, fee, fee + 1
-            )
+        vm.expectRevert(abi.encodeWithSelector(
+            TokenFactory.IncorrectCreationFee.selector, fee, fee + 1
+        ));
+        factory.createToken{value: fee + 1}("Example", "EX", 1000, 18, fee);
+    }
+
+    function testRevertsWhenFeeIncreasesAboveUserMaximum() public {
+        factory.setCreationFee(fee + 1);
+        vm.prank(creator);
+        vm.expectRevert(abi.encodeWithSelector(
+            TokenFactory.FeeExceedsMax.selector, fee + 1, fee
+        ));
+        factory.createToken{value: fee + 1}("Example", "EX", 1000, 18, fee);
+        assertEq(factory.tokenCount(), 0);
+    }
+
+    function testRevertsWhenUserMaximumIsBelowCurrentFee() public {
+        vm.prank(creator);
+        vm.expectRevert(abi.encodeWithSelector(
+            TokenFactory.FeeExceedsMax.selector, fee, fee - 1
+        ));
+        factory.createToken{value: fee}("Example", "EX", 1000, 18, fee - 1);
+    }
+
+    function testAllowsFeeDecreaseWithinUserMaximum() public {
+        factory.setCreationFee(fee - 1);
+        vm.prank(creator);
+        address token = factory.createToken{value: fee - 1}(
+            "Example", "EX", 1000, 18, fee
         );
-        factory.createToken{value: fee + 1}("Example", "EX", 1000, 18);
+        assertTrue(factory.isLaunchToken(token));
+        assertEq(treasury.balance, fee - 1);
     }
 
     function testRevertsOnInvalidDecimals() public {
         vm.prank(creator);
         vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
-        factory.createToken{value: fee}("Example", "EX", 1000, 19);
+        factory.createToken{value: fee}("Example", "EX", 1000, 19, fee);
     }
 
     function testRevertsOnEmptyName() public {
         vm.prank(creator);
         vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
-        factory.createToken{value: fee}("", "EX", 1000, 18);
+        factory.createToken{value: fee}("", "EX", 1000, 18, fee);
     }
 
     function testRevertsOnEmptySymbol() public {
         vm.prank(creator);
         vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
-        factory.createToken{value: fee}("Example", "", 1000, 18);
+        factory.createToken{value: fee}("Example", "", 1000, 18, fee);
     }
 
     function testRevertsOnZeroSupply() public {
         vm.prank(creator);
         vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
-        factory.createToken{value: fee}("Example", "EX", 0, 18);
+        factory.createToken{value: fee}("Example", "EX", 0, 18, fee);
     }
 
     function testRevertsWhenTreasuryRejectsFee() public {
@@ -112,11 +134,9 @@ contract TokenFactoryTest is Test {
         TokenFactory rejectingFactory = new TokenFactory(
             address(this), payable(address(rejectingTreasury)), fee
         );
-
         vm.prank(creator);
         vm.expectRevert(TokenFactory.TreasuryTransferFailed.selector);
-        rejectingFactory.createToken{value: fee}("Example", "EX", 1000, 18);
-
+        rejectingFactory.createToken{value: fee}("Example", "EX", 1000, 18, fee);
         assertEq(rejectingFactory.tokenCount(), 0);
     }
 
