@@ -68,15 +68,23 @@ async function refreshFee() {
 }
 async function connectWallet() {
   if (!window.ethereum) throw new Error("未检测到钱包，请使用 MetaMask 或兼容钱包打开页面");
-  if (!validFactoryConfig()) throw new Error("尚未配置有效的 TokenFactory 地址，请先部署合约并填写 frontend/config.js");
   await window.ethereum.request({ method: "eth_requestAccounts" });
-  await ensureBsc();
   provider = new ethers.BrowserProvider(window.ethereum);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
-  factory = new ethers.Contract(config.factoryAddress, FACTORY_ABI, signer);
   $("wallet-status").textContent = "已连接：" + shortAddress(account);
   $("connect-button").textContent = "钱包已连接";
+
+  if (!validFactoryConfig()) {
+    factory = undefined;
+    $("create-button").disabled = true;
+    $("create-button").textContent = "等待配置 TokenFactory";
+    status("钱包已连接。当前尚未配置 TokenFactory，请先打开“部署工厂”页面部署合约，再将地址填写到 frontend/config.js。", "error");
+    return;
+  }
+
+  await ensureBsc();
+  factory = new ethers.Contract(config.factoryAddress, FACTORY_ABI, signer);
   $("create-button").disabled = false;
   $("create-button").textContent = "创建代币";
   await refreshFee();
@@ -98,7 +106,8 @@ async function createToken(event) {
   $("create-button").disabled = true;
   $("result").hidden = true;
   try {
-    if (!signer || !factory) await connectWallet();
+    if (!signer) await connectWallet();
+    if (!validFactoryConfig() || !factory) throw new Error("钱包已连接，但 TokenFactory 尚未配置。请先部署工厂并填写 frontend/config.js。");
     await ensureBsc();
     const values = validateForm();
     const fee = await factory.creationFee();
@@ -157,5 +166,7 @@ if (window.ethereum) {
   window.ethereum.on?.("chainChanged", () => window.location.reload());
 }
 if (!validFactoryConfig()) {
-  status("请先部署 TokenFactory，并在 frontend/config.js 中填写合约地址。", "error");
+  $("create-button").disabled = true;
+  $("create-button").textContent = "等待配置 TokenFactory";
+  status("尚未配置 TokenFactory。你可以先连接钱包，再进入“部署工厂”页面完成部署。", "error");
 }
