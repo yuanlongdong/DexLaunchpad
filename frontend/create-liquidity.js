@@ -24,7 +24,8 @@ const POSM_ABI = [
 const STATE_VIEW_ABI = ["function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96,int24 tick,uint24 protocolFee,uint24 lpFee)"];
 const ACTION_MINT_POSITION = "0x02";
 const ACTION_SETTLE_PAIR = "0x0d";
-const Q192 = Q96 * Q96;\nconst MAX_UINT128 = (1n << 128n) - 1n;
+const Q192 = Q96 * Q96;
+const MAX_UINT128 = (1n << 128n) - 1n;
 let provider, signer, account;
 
 function setStatus(message, kind = "") {
