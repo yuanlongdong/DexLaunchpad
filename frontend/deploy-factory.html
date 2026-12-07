@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10131b">
+  <title>DexLaunchpad · 部署工厂</title>
+  <link rel="stylesheet" href="./create-token.css">
+  <link rel="stylesheet" href="./deploy-factory.css">
+  <script src="./config.js"></script>
+  <script type="module" src="./deploy-factory.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./create-token.html"><span class="brand-mark">D</span> DexLaunchpad</a>
+      <nav><a href="./create-token.html">创建代币</a><span class="network" id="network-label">BSC 测试网</span></nav>
+    </header>
+    <section class="hero">
+      <p class="eyebrow">FACTORY DEPLOYMENT</p>
+      <h1>部署 TokenFactory</h1>
+      <p class="subtitle">连接钱包，填写管理和收款地址，直接在网页发起部署交易。无需终端命令，也不会向网页输入私钥。</p>
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><h2>部署参数</h2><p>部署钱包将支付 Gas，并成为本次交易的发送账户。</p></div><span class="step">01 / DEPLOY</span></div>
+      <div class="form-grid">
+        <label>部署网络
+          <select id="network">
+            <option value="97">BNB Smart Chain Testnet（推荐先测试）</option>
+            <option value="56">BNB Smart Chain Mainnet</option>
+          </select>
+        </label>
+        <label>Owner 管理地址<input id="owner" placeholder="连接钱包后默认使用当前地址" spellcheck="false"></label>
+        <label>Treasury 收款地址<input id="treasury" placeholder="接收创建服务费的钱包或多签地址" spellcheck="false"></label>
+        <label>创建代币服务费（BNB）<input id="fee" inputmode="decimal" value="0" placeholder="例如 0.01"></label>
+      </div>
+      <div class="fee-row"><span>当前部署钱包</span><strong id="wallet-status">尚未连接</strong></div>
+      <div class="actions">
+        <button class="secondary" id="connect-button" type="button">连接 MetaMask</button>
+        <button class="primary" id="deploy-button" type="button" disabled>编译并部署工厂</button>
+      </div>
+      <div id="status" class="status" role="status" aria-live="polite">请先连接钱包。首次部署会在浏览器中编译合约，请保持页面打开。</div>
+      <div id="result" class="result" hidden></div>
+    </section>
+    <section class="notice">
+      <strong>安全提示</strong>
+      <p>网页不会读取、上传或保存私钥。所有部署交易都由钱包弹窗签名。请先在 BSC 测试网验证；主网部署会消耗真实 BNB。Owner 和 Treasury 建议使用多签地址。请勿在不可信网站打开此页面。</p>
+    </section>
+    <footer>DexLaunchpad · Factory deployment</footer>
+  </main>
+</body>
+</html>
