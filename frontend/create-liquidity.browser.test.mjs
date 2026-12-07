@@ -104,7 +104,7 @@ try {
     await page.locator("#token-amount").fill("100");
     await page.locator("#quote-amount").fill("10");
     await page.locator("#initial-price").fill("0.1");
-    await page.locator("#liquidity-form").evaluate(form=>form.requestSubmit());
+    await page.locator("#create-pool-button").click();
     const expected={
       "wrong-chain":/必须连接 BNB Smart Chain 主网/,
       "invalid-hook-flags":/Hook 地址权限位不匹配/,
@@ -112,7 +112,10 @@ try {
       "pm-binding-mismatch":/PositionManager 绑定的 PoolManager 与配置不一致/,
       "hook-binding-mismatch":/Hook 绑定的 PoolManager 与配置不一致/
     }[scenario];
-    await page.getByText(expected).waitFor();
+    const status = page.locator("#status");
+    await status.waitFor({state:"visible"});
+    await page.waitForFunction(() => document.querySelector("#status")?.dataset.kind === "error");
+    assert.match(await status.textContent(), expected, `${scenario} should be rejected with the expected safety message`);
     await page.close();
   }
   console.log("Create-liquidity browser safety tests passed: disabled gate, wrong chain, invalid hook flags, missing hook bytecode, and PositionManager/Hook PoolManager binding mismatches");
