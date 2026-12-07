@@ -8,8 +8,6 @@ import {LaunchToken} from "../token/LaunchToken.sol";
 
 /// @title TokenFactory
 /// @notice Creates fixed-supply tokens and forwards the exact native creation fee to Treasury.
-/// @dev This first milestone only creates tokens. Pool creation/liquidity are deliberately separate
-///      until the V4 PositionManager flow and hook settlement are integrated and tested.
 contract TokenFactory is Ownable2Step, ReentrancyGuard {
     uint256 public constant MAX_CREATION_FEE = 1 ether;
 
@@ -21,6 +19,7 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
     error InvalidAddress();
     error InvalidFee();
     error IncorrectCreationFee(uint256 expected, uint256 actual);
+    error FeeExceedsMax(uint256 currentFee, uint256 maxFee);
     error TreasuryTransferFailed();
     error InvalidTokenParameters();
 
@@ -44,17 +43,23 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
         creationFee = creationFee_;
     }
 
+    /// @param maxFee Maximum creation fee (wei) accepted by the caller for this transaction.
+    /// The caller should pass the fee read immediately before submission.
     function createToken(
         string calldata name_,
         string calldata symbol_,
         uint256 wholeTokenSupply_,
-        uint8 decimals_
+        uint8 decimals_,
+        uint256 maxFee
     ) external payable nonReentrant returns (address token) {
-        if (bytes(name_).length == 0 || bytes(name_).length > 64 ||
+        if (
+            bytes(name_).length == 0 || bytes(name_).length > 64 ||
             bytes(symbol_).length == 0 || bytes(symbol_).length > 16 ||
-            wholeTokenSupply_ == 0 || decimals_ > 18) {
+            wholeTokenSupply_ == 0 || decimals_ > 18
+        ) {
             revert InvalidTokenParameters();
         }
+        if (creationFee > maxFee) revert FeeExceedsMax(creationFee, maxFee);
         if (msg.value != creationFee) {
             revert IncorrectCreationFee(creationFee, msg.value);
         }
