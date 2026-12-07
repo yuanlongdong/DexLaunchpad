@@ -33,9 +33,13 @@ function connectWallet() {
   $("deploy-button").disabled = false;
   status("已使用上方连接的钱包。请核对 Owner、Treasury 和网络后部署。", "success");
 }
-window.addEventListener("dex-wallet-connected", () => {
-  try { connectWallet(); } catch (error) { status(error.message, "error"); }
-});
+function syncSharedWallet() {
+  try { connectWallet(); }
+  catch (error) { status(error.message, "error"); }
+}
+window.DEX_LAUNCHPAD_SYNC_WALLET = syncSharedWallet;
+window.addEventListener("dex-wallet-connected", syncSharedWallet);
+window.addEventListener("DOMContentLoaded", syncSharedWallet);
 
 // 兼容先连接钱包、后完成部署模块初始化的情况。
 if (window.DEX_LAUNCHPAD_WALLET) {
