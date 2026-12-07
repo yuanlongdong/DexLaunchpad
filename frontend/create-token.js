@@ -1,0 +1,158 @@
+import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
+
+const config = window.DEX_LAUNCHPAD_CONFIG || {};
+const FACTORY_ABI = [
+  "function creationFee() view returns (uint256)",
+  "function createToken(string name_,string symbol_,uint256 wholeTokenSupply_,uint8 decimals_) payable returns (address)",
+  "event TokenCreated(address indexed token,address indexed creator,string name,string symbol,uint256 wholeTokenSupply,uint8 decimals)"
+];
+const $ = (id) => document.getElementById(id);
+let provider;
+let signer;
+let factory;
+let account = "";
+
+function status(message, kind = "") {
+  const node = $("status");
+  node.textContent = message;
+  node.dataset.kind = kind;
+}
+function shortAddress(address) {
+  return address ? address.slice(0, 6) + "..." + address.slice(-4) : "";
+}
+function addLink(parent, label, url) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = label;
+  parent.append(link);
+}
+function validFactoryConfig() {
+  return Number(config.chainId) === 56 && ethers.isAddress(config.factoryAddress || "") &&
+    config.factoryAddress !== ethers.ZeroAddress;
+}
+async function ensureBsc() {
+  const target = "0x38";
+  const current = await window.ethereum.request({ method: "eth_chainId" });
+  if (current === target) return;
+  try {
+    await window.ethereum.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: target }]
+    });
+  } catch (error) {
+    if (error.code !== 4902) throw error;
+    await window.ethereum.request({
+      method: "wallet_addEthereumChain",
+      params: [{
+        chainId: target,
+        chainName: config.chainName || "BNB Smart Chain",
+        nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+        rpcUrls: [config.rpcUrl || "https://bsc-dataseed.bnbchain.org"],
+        blockExplorerUrls: [config.explorerUrl || "https://bscscan.com"]
+      }]
+    });
+  }
+  if (await window.ethereum.request({ method: "eth_chainId" }) !== target) {
+    throw new Error("请切换到 BNB Smart Chain 主网（Chain ID 56）");
+  }
+}
+async function refreshFee() {
+  if (!factory) return;
+  const fee = await factory.creationFee();
+  $("creation-fee").textContent = ethers.formatEther(fee) + " BNB";
+}
+async function connectWallet() {
+  if (!window.ethereum) throw new Error("未检测到钱包，请使用 MetaMask 或兼容钱包打开页面");
+  if (!validFactoryConfig()) throw new Error("尚未配置有效的 TokenFactory 地址，请先部署合约并填写 frontend/config.js");
+  await window.ethereum.request({ method: "eth_requestAccounts" });
+  await ensureBsc();
+  provider = new ethers.BrowserProvider(window.ethereum);
+  signer = await provider.getSigner();
+  account = ethers.getAddress(await signer.getAddress());
+  factory = new ethers.Contract(config.factoryAddress, FACTORY_ABI, signer);
+  $("wallet-status").textContent = "已连接：" + shortAddress(account);
+  $("connect-button").textContent = "钱包已连接";
+  $("create-button").disabled = false;
+  $("create-button").textContent = "创建代币";
+  await refreshFee();
+  status("钱包已连接，当前网络为 BNB Smart Chain。", "success");
+}
+function validateForm() {
+  const name = $("token-name").value.trim();
+  const symbol = $("token-symbol").value.trim();
+  const supplyText = $("token-supply").value.trim();
+  const decimals = Number($("token-decimals").value);
+  if (!name || name.length > 64) throw new Error("代币名称长度必须为 1–64 个字符");
+  if (!symbol || symbol.length > 16) throw new Error("代币符号长度必须为 1–16 个字符");
+  if (!/^[1-9][0-9]*$/.test(supplyText)) throw new Error("发行总量必须是大于 0 的整数");
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("小数位数必须在 0–18 之间");
+  return { name, symbol, supply: BigInt(supplyText), decimals };
+}
+async function createToken(event) {
+  event.preventDefault();
+  $("create-button").disabled = true;
+  $("result").hidden = true;
+  try {
+    if (!signer || !factory) await connectWallet();
+    await ensureBsc();
+    const values = validateForm();
+    const fee = await factory.creationFee();
+    const balance = await provider.getBalance(account);
+    if (balance < fee) throw new Error("钱包 BNB 余额不足以支付创建服务费和 Gas");
+    status("请在钱包中确认创建交易。代币将在本次交易成功后部署。", "pending");
+    const tx = await factory.createToken(
+      values.name, values.symbol, values.supply, values.decimals, { value: fee }
+    );
+    status("交易已提交，正在等待 BNB Chain 确认…", "pending");
+    const receipt = await tx.wait();
+    if (!receipt || receipt.status !== 1) throw new Error("交易未成功，请在区块浏览器检查交易回执");
+
+    const iface = new ethers.Interface(FACTORY_ABI);
+    let created;
+    for (const log of receipt.logs) {
+      if (log.address.toLowerCase() !== config.factoryAddress.toLowerCase()) continue;
+      try {
+        const parsed = iface.parseLog(log);
+        if (parsed?.name === "TokenCreated") {
+          created = parsed.args;
+          break;
+        }
+      } catch { /* Ignore logs emitted by other contracts. */ }
+    }
+    if (!created) throw new Error("交易已确认，但未找到 TokenCreated 事件，请通过交易回执核对");
+    const tokenAddress = ethers.getAddress(created.token);
+    const result = $("result");
+    result.replaceChildren();
+    const heading = document.createElement("strong");
+    heading.textContent = "代币创建成功";
+    const address = document.createElement("p");
+    address.textContent = "合约地址：" + tokenAddress;
+    const txLine = document.createElement("p");
+    txLine.textContent = "交易哈希：" + tx.hash;
+    result.append(heading, address, txLine);
+    addLink(result, "查看代币合约 ↗", (config.explorerUrl || "https://bscscan.com") + "/address/" + tokenAddress);
+    result.append(document.createTextNode(" · "));
+    addLink(result, "查看创建交易 ↗", (config.explorerUrl || "https://bscscan.com") + "/tx/" + tx.hash);
+    result.hidden = false;
+    status("创建成功！代币总量已一次性铸造给当前钱包。", "success");
+  } catch (error) {
+    status(error?.shortMessage || error?.message || "创建失败", "error");
+  } finally {
+    $("create-button").disabled = !signer;
+  }
+}
+
+$("connect-button").addEventListener("click", async () => {
+  try { await connectWallet(); }
+  catch (error) { status(error?.shortMessage || error?.message || "钱包连接失败", "error"); }
+});
+$("create-form").addEventListener("submit", createToken);
+if (window.ethereum) {
+  window.ethereum.on?.("accountsChanged", () => window.location.reload());
+  window.ethereum.on?.("chainChanged", () => window.location.reload());
+}
+if (!validFactoryConfig()) {
+  status("请先部署 TokenFactory，并在 frontend/config.js 中填写合约地址。", "error");
+}
