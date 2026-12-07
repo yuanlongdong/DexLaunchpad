@@ -39,7 +39,10 @@ jobs:
       - name: Test
         run: forge test -vvv
 
-      - name: Check frontend JavaScript syntax
+      - name: Check frontend JavaScript syntax and V4 math
         run: |
           node --input-type=module --check < frontend/create-token.js
+          node --input-type=module --check < frontend/create-liquidity.js
+          node --input-type=module --check < frontend/v4-math.mjs
+          node --input-type=module < frontend/v4-math.test.mjs
           node --input-type=module --check < frontend/deploy-factory.js
