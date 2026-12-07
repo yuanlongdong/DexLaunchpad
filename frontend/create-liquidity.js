@@ -19,7 +19,8 @@ const POSM_ABI = [
   "function initializePool((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,uint160 sqrtPriceX96) returns (int24)",
   "function modifyLiquidities(bytes unlockData,uint256 deadline) payable",
   "function nextTokenId() view returns (uint256)",
-  "function ownerOf(uint256 tokenId) view returns (address)"
+  "function ownerOf(uint256 tokenId) view returns (address)",
+  "function poolManager() view returns (address)"
 ];
 const STATE_VIEW_ABI = ["function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96,int24 tick,uint24 protocolFee,uint24 lpFee)"];
 const ACTION_MINT_POSITION = "0x02";
@@ -120,12 +121,32 @@ async function createLiquidity(event) {
     if (network.chainId !== 56n) throw new Error("钱包必须连接 BNB Smart Chain 主网（Chain ID 56）");
     const hookAddress = ensureAddress(v4.hookAddress, "Hook");
     if ((BigInt(hookAddress) & 0x3fffn) !== 0x44n) throw new Error("Hook 地址权限位不匹配，拒绝创建池");
-    for (const [label, address] of [["PoolManager",v4.poolManager],["PositionManager",v4.positionManager],["StateView",v4.stateView],["Permit2",v4.permit2],["Hook",hookAddress]]) {
+    const poolManagerAddress = ensureAddress(v4.poolManager, "PoolManager");
+    const positionManagerAddress = ensureAddress(v4.positionManager, "PositionManager");
+    const stateViewAddress = ensureAddress(v4.stateView, "StateView");
+    const permit2Address = ensureAddress(v4.permit2, "Permit2");
+    for (const [label, address] of [
+      ["PoolManager",poolManagerAddress],
+      ["PositionManager",positionManagerAddress],
+      ["StateView",stateViewAddress],
+      ["Permit2",permit2Address],
+      ["Hook",hookAddress]
+    ]) {
       const code = await provider.getCode(address);
       if (!code || code === "0x") throw new Error(label + " 地址没有合约代码，请检查网络配置");
     }
+    const pmRead = new ethers.Contract(positionManagerAddress, POSM_ABI, provider);
     const hook = new ethers.Contract(hookAddress, ["function poolManager() view returns(address)"], provider);
-    if ((await hook.poolManager()).toLowerCase() !== v4.poolManager.toLowerCase()) throw new Error("Hook 绑定的 PoolManager 与配置不一致");
+    const [boundPoolManager, hookPoolManager] = await Promise.all([
+      pmRead.poolManager(),
+      hook.poolManager()
+    ]);
+    if (boundPoolManager.toLowerCase() !== poolManagerAddress.toLowerCase()) {
+      throw new Error("PositionManager 绑定的 PoolManager 与配置不一致");
+    }
+    if (hookPoolManager.toLowerCase() !== poolManagerAddress.toLowerCase()) {
+      throw new Error("Hook 绑定的 PoolManager 与配置不一致");
+    }
     const tokenAddress = ensureAddress($("token-address").value.trim(), "代币");
     const quoteAddress = ensureAddress($("quote-address").value.trim(), "报价代币");
     if (tokenAddress.toLowerCase() === quoteAddress.toLowerCase()) throw new Error("交易对不能使用同一个代币");
@@ -147,9 +168,10 @@ async function createLiquidity(event) {
     const pm = new ethers.Contract(v4.positionManager, POSM_ABI, signer);
     const stateView = new ethers.Contract(v4.stateView, STATE_VIEW_ABI, provider);
     const poolId = poolIdOf(key);
-    let slot;
-    try { slot = await stateView.getSlot0(poolId); } catch { slot = null; }
-    let sqrtP = slot && BigInt(slot.sqrtPriceX96) !== 0n ? BigInt(slot.sqrtPriceX96) : 0n;
+    // StateView errors are RPC/contract failures, not proof that the pool is uninitialized.
+    // An uninitialized pool returns a zero sqrtPriceX96; do not mask read failures as initialization.
+    let slot = await stateView.getSlot0(poolId);
+    let sqrtP = BigInt(slot.sqrtPriceX96);
     if (sqrtP === 0n) {
       sqrtP = integerSqrtPrice($("initial-price").value, Number(td), Number(qd), tokenIs0);
       setStatus("正在初始化 V4 池，请在钱包中确认第一笔交易。", "pending");
@@ -176,6 +198,19 @@ async function createLiquidity(event) {
       coder.encode(["address","address"],[key.currency0,key.currency1])
     ];
     const unlockData = coder.encode(["bytes","bytes[]"],[actions,params]);
+    // Revalidate wallet/network and immutable contract binding after approvals, immediately before mint.
+    const activeNetwork = await provider.getNetwork();
+    if (activeNetwork.chainId !== 56n) throw new Error("钱包网络已变化，请切回 BNB Smart Chain 主网");
+    const activeAccount = ethers.getAddress(await signer.getAddress());
+    if (activeAccount.toLowerCase() !== account.toLowerCase()) throw new Error("钱包账户已变化，请重新连接并检查授权");
+    const [pmPoolManagerNow, hookPoolManagerNow] = await Promise.all([
+      pmRead.poolManager(),
+      hook.poolManager()
+    ]);
+    if (pmPoolManagerNow.toLowerCase() !== poolManagerAddress.toLowerCase() ||
+        hookPoolManagerNow.toLowerCase() !== poolManagerAddress.toLowerCase()) {
+      throw new Error("V4 合约绑定发生变化，已取消铸造");
+    }
     setStatus("授权完成，正在提交建池流动性交易。请在钱包中确认。", "pending");
     const tx = await pm.modifyLiquidities(unlockData, Math.floor(Date.now()/1000)+600);
     const receipt = await tx.wait();
