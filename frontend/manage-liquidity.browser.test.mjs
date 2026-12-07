@@ -287,7 +287,52 @@ try {
   assert.equal(await wrongChainPage.locator("#withdraw-button").isDisabled(), true);
   await wrongChainPage.close();
 
-  console.log("LP management browser tests passed: wallet connect, NFT read, fee collection, slippage validation, 50%/100% withdrawal, owner rejection, wrong-chain rejection, and disabled-network gate");
+  const eventPage = await browser.newPage();
+  await eventPage.route("https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: `
+      export const ethers = {
+        ZeroAddress:"0x0000000000000000000000000000000000000000",
+        isAddress:v=>typeof v==="string" && /^0x[0-9a-fA-F]{40}$/.test(v),
+        getAddress:v=>v,
+        BrowserProvider:class {
+          async getSigner(){return {getAddress:async()=>"0xf5490000000000000000000000000000000090dc"}}
+        }
+      };
+    ` }));
+  await eventPage.route("**/frontend/config.js", route => route.fulfill({
+    status:200, contentType:"text/javascript",
+    body:`window.DEX_LAUNCHPAD_CONFIG={chainId:56,v4:{chainId:56,enabled:true,
+      poolManager:"0x2222222222222222222222222222222222222222",
+      positionManager:"0x5555555555555555555555555555555555555555"}};`
+  }));
+  await eventPage.addInitScript(() => {
+    const count = Number(sessionStorage.getItem("__lp_reload_count") || "0") + 1;
+    sessionStorage.setItem("__lp_reload_count", String(count));
+    const listeners = {};
+    window.ethereum = {
+      request: async ({method}) => method === "eth_requestAccounts"
+        ? ["0xf5490000000000000000000000000000000090dc"] : null,
+      on: (event, callback) => {
+        (listeners[event] ||= []).push(callback);
+      },
+      emit: (event, value) => {
+        for (const callback of listeners[event] || []) callback(value);
+      }
+    };
+  });
+  await eventPage.goto(base);
+  await eventPage.getByRole("button", { name: "连接钱包" }).click();
+  await eventPage.getByText(/已连接：0xf549/).waitFor();
+  assert.equal(await eventPage.evaluate(() => sessionStorage.getItem("__lp_reload_count")), "1");
+  await eventPage.evaluate(() => window.ethereum.emit("accountsChanged", [
+    "0x1111111111111111111111111111111111111111"
+  ]));
+  await eventPage.waitForFunction(() => sessionStorage.getItem("__lp_reload_count") === "2");
+  await eventPage.evaluate(() => window.ethereum.emit("chainChanged", "0x61"));
+  await eventPage.waitForFunction(() => sessionStorage.getItem("__lp_reload_count") === "3");
+  await eventPage.close();
+
+  console.log("LP management browser tests passed: wallet connect, NFT read, fee collection, stale-liquidity rejection, slippage validation, 50%/100% withdrawal, owner rejection, wrong-chain rejection, disabled-network gate, account-change reload, and chain-change reload");
   await wrongOwnerPage.close();
 } finally {
   await browser.close();
