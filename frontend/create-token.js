@@ -4,9 +4,10 @@ const config = window.DEX_LAUNCHPAD_CONFIG || {};
 document.querySelector(".network").textContent = config.chainName || (Number(config.chainId) === 97 ? "BSC Testnet" : "BNB Smart Chain");
 const FACTORY_ABI = [
   "function creationFee() view returns (uint256)",
-  "function createToken(string name_,string symbol_,uint256 wholeTokenSupply_,uint8 decimals_) payable returns (address)",
+  "function createToken(string name_,string symbol_,uint256 wholeTokenSupply_,uint8 decimals_,uint256 maxFee) payable returns (address)",
   "event TokenCreated(address indexed token,address indexed creator,string name,string symbol,uint256 wholeTokenSupply,uint8 decimals)"
 ];
+const UINT256_MAX = (1n << 256n) - 1n;
 const $ = (id) => document.getElementById(id);
 let provider;
 let signer;
@@ -40,31 +41,20 @@ async function ensureBsc() {
   const current = await window.ethereum.request({ method: "eth_chainId" });
   if (current === target) return;
   try {
-    await window.ethereum.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: target }]
-    });
+    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: target }] });
   } catch (error) {
     if (error.code !== 4902) throw error;
-    await window.ethereum.request({
-      method: "wallet_addEthereumChain",
-      params: [{
-        chainId: target,
-        chainName: config.chainName || (isTestnet ? "BNB Smart Chain Testnet" : "BNB Smart Chain"),
-        nativeCurrency: { name: isTestnet ? "Testnet BNB" : "BNB", symbol: isTestnet ? "tBNB" : "BNB", decimals: 18 },
-        rpcUrls: [config.rpcUrl || (isTestnet ? "https://bsc-testnet-dataseed.bnbchain.org" : "https://bsc-dataseed.bnbchain.org")],
-        blockExplorerUrls: [config.explorerUrl || (isTestnet ? "https://testnet.bscscan.com" : "https://bscscan.com")]
-      }]
-    });
+    await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
+      chainId: target,
+      chainName: config.chainName || (isTestnet ? "BNB Smart Chain Testnet" : "BNB Smart Chain"),
+      nativeCurrency: { name: isTestnet ? "Testnet BNB" : "BNB", symbol: isTestnet ? "tBNB" : "BNB", decimals: 18 },
+      rpcUrls: [config.rpcUrl || (isTestnet ? "https://bsc-testnet-dataseed.bnbchain.org" : "https://bsc-dataseed.bnbchain.org")],
+      blockExplorerUrls: [config.explorerUrl || (isTestnet ? "https://testnet.bscscan.com" : "https://bscscan.com")]
+    }] });
   }
   if (await window.ethereum.request({ method: "eth_chainId" }) !== target) {
     throw new Error(`请切换到 ${config.chainName || (isTestnet ? "BSC 测试网" : "BSC 主网")}（Chain ID ${chainId}）`);
   }
-}
-async function refreshFee() {
-  if (!factory) return;
-  const fee = await factory.creationFee();
-  $("creation-fee").textContent = ethers.formatEther(fee) + " BNB";
 }
 async function connectWallet() {
   if (!window.ethereum) throw new Error("未检测到钱包，请使用 MetaMask 或兼容钱包打开页面");
@@ -74,7 +64,6 @@ async function connectWallet() {
   account = ethers.getAddress(await signer.getAddress());
   window.DEX_LAUNCHPAD_WALLET = { provider, signer, account };
   window.dispatchEvent(new CustomEvent("dex-wallet-connected", { detail: { account } }));
-  // Direct callback avoids relying solely on event timing between ES modules.
   window.DEX_LAUNCHPAD_SYNC_WALLET?.();
   $("wallet-status").textContent = "已连接：" + shortAddress(account);
   $("connect-button").textContent = "钱包已连接";
@@ -86,7 +75,6 @@ async function connectWallet() {
     status("TokenFactory 地址尚未配置，请检查官网网络配置。", "error");
     return;
   }
-
   await ensureBsc();
   const code = await provider.getCode(config.factoryAddress);
   if (!code || code === "0x") {
@@ -111,7 +99,10 @@ function validateForm() {
   if (!symbol || symbol.length > 16) throw new Error("代币符号长度必须为 1–16 个字符");
   if (!/^[1-9][0-9]*$/.test(supplyText)) throw new Error("发行总量必须是大于 0 的整数");
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("小数位数必须在 0–18 之间");
-  return { name, symbol, supply: BigInt(supplyText), decimals };
+  const supply = BigInt(supplyText);
+  const scaledSupply = supply * (10n ** BigInt(decimals));
+  if (scaledSupply > UINT256_MAX) throw new Error("发行总量乘以小数位数后超过 uint256 上限");
+  return { name, symbol, supply, decimals };
 }
 async function createToken(event) {
   event.preventDefault();
@@ -122,12 +113,18 @@ async function createToken(event) {
     if (!validFactoryConfig() || !factory) throw new Error("钱包已连接，但 TokenFactory 尚未配置。请先部署工厂并填写 frontend/config.js。");
     await ensureBsc();
     const values = validateForm();
-    const fee = await factory.creationFee();
+
+    // Read fee immediately before creating the transaction. Passing it as maxFee
+    // makes an intervening owner fee increase revert before any token is deployed.
+    const maxFee = await factory.creationFee();
     const balance = await provider.getBalance(account);
-    if (balance < fee) throw new Error("钱包 BNB 余额不足以支付创建服务费和 Gas");
-    status("请在钱包中确认创建交易。代币将在本次交易成功后部署。", "pending");
+    if (balance < maxFee) throw new Error("钱包 BNB 余额不足以支付创建服务费和 Gas");
+    const network = await provider.getNetwork();
+    if (Number(network.chainId) !== Number(config.chainId)) throw new Error("钱包网络已变化，请重新连接后重试");
+
+    status("请在钱包中确认创建交易。若服务费在签名前上涨，合约会拒绝超出上限的交易。", "pending");
     const tx = await factory.createToken(
-      values.name, values.symbol, values.supply, values.decimals, { value: fee }
+      values.name, values.symbol, values.supply, values.decimals, maxFee, { value: maxFee }
     );
     status("交易已提交，正在等待 BNB Chain 确认…", "pending");
     const receipt = await tx.wait();
@@ -139,10 +136,7 @@ async function createToken(event) {
       if (log.address.toLowerCase() !== config.factoryAddress.toLowerCase()) continue;
       try {
         const parsed = iface.parseLog(log);
-        if (parsed?.name === "TokenCreated") {
-          created = parsed.args;
-          break;
-        }
+        if (parsed?.name === "TokenCreated") { created = parsed.args; break; }
       } catch { /* Ignore logs emitted by other contracts. */ }
     }
     if (!created) throw new Error("交易已确认，但未找到 TokenCreated 事件，请通过交易回执核对");
@@ -164,7 +158,7 @@ async function createToken(event) {
   } catch (error) {
     status(error?.shortMessage || error?.message || "创建失败", "error");
   } finally {
-    $("create-button").disabled = !signer;
+    $("create-button").disabled = !(signer && factory);
   }
 }
 
@@ -180,5 +174,5 @@ if (window.ethereum) {
 if (!validFactoryConfig()) {
   $("create-button").disabled = true;
   $("create-button").textContent = "等待配置 TokenFactory";
-  status("尚未配置 TokenFactory。你可以先连接钱包，再进入“部署工厂”页面完成部署。", "error");
+  status("尚未配置 TokenFactory。请先通过 Foundry CLI 部署工厂并填写 frontend/config.js。", "error");
 }
