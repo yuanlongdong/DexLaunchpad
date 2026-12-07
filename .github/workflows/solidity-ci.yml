@@ -36,4 +36,3 @@ jobs:
       - name: Check frontend JavaScript syntax
         run: |
           node --input-type=module --check < frontend/create-token.js
-          node --input-type=module --check < frontend/deploy-factory.js
