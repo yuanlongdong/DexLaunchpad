@@ -2,7 +2,7 @@ name: Solidity CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/v4-hook-foundation]
   pull_request:
     branches: [main]
 
@@ -26,6 +26,9 @@ jobs:
 
       - name: Install forge-std
         run: forge install foundry-rs/forge-std@v1.9.6 --no-commit
+
+      - name: Install pinned Uniswap v4 core
+        run: forge install Uniswap/v4-core@bea7f6d1c11cd5dc4f0d5151ffa37a1c239feee6 --no-commit
 
       - name: Build
         run: forge build
