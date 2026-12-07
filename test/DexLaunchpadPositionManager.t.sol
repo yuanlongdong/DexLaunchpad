@@ -190,6 +190,40 @@ contract DexLaunchpadPositionManagerTest is Test {
         assertEq(tokenB.balanceOf(address(positionManager)), 0, "PositionManager must not custody token B");
     }
 
+
+    function testPartialDecreaseReturnsAssetsAndPreservesRemainingLiquidity() public {
+        bytes memory mintActions = abi.encodePacked(uint8(Actions.MINT_POSITION), uint8(Actions.SETTLE_PAIR));
+        bytes[] memory mintParams = new bytes[](2);
+        mintParams[0] = abi.encode(
+            key, int24(-600), int24(600), LIQUIDITY,
+            type(uint128).max, type(uint128).max, address(this), bytes("")
+        );
+        mintParams[1] = abi.encode(key.currency0, key.currency1);
+        positionManager.modifyLiquidities(abi.encode(mintActions, mintParams), block.timestamp + 1 days);
+
+        uint128 liquidityBefore = positionManager.getPositionLiquidity(1);
+        uint256 remove = uint256(liquidityBefore) / 2;
+        uint256 tokenABefore = tokenA.balanceOf(address(this));
+        uint256 tokenBBefore = tokenB.balanceOf(address(this));
+
+        bytes memory actions = abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR));
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(uint256(1), remove, uint128(0), uint128(0), bytes(""));
+        params[1] = abi.encode(key.currency0, key.currency1, address(this));
+        positionManager.modifyLiquidities(abi.encode(actions, params), block.timestamp + 1 days);
+
+        assertEq(
+            positionManager.getPositionLiquidity(1),
+            uint256(liquidityBefore) - remove,
+            "remaining LP liquidity must equal original less withdrawn amount"
+        );
+        assertEq(IERC721(address(positionManager)).ownerOf(1), address(this), "creator retains LP NFT");
+        assertGt(tokenA.balanceOf(address(this)) + tokenB.balanceOf(address(this)),
+            tokenABefore + tokenBBefore, "withdrawn principal must return to creator");
+        assertEq(tokenA.balanceOf(address(positionManager)), 0, "PositionManager must not custody token A");
+        assertEq(tokenB.balanceOf(address(positionManager)), 0, "PositionManager must not custody token B");
+    }
+
     function _deployMinedHook() internal returns (DexLaunchpadHook deployed) {
         bytes memory initCode = abi.encodePacked(
             type(DexLaunchpadHook).creationCode,
