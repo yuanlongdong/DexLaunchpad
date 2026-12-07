@@ -132,45 +132,21 @@ async function collectSources() {
   return sources;
 }
 async function compileFactory() {
-  status("正在获取固定版本的 Solidity 源码…", "pending");
-  const sources = await collectSources();
-  status(`已获取 ${Object.keys(sources).length} 个 Solidity 源文件，正在启动后台编译线程…`, "pending");
-  const input = {
-    language: "Solidity",
-    sources,
-    settings: {
-      optimizer: { enabled: true, runs: 200 },
-      evmVersion: "cancun",
-      outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } }
-    }
+  status("正在加载 CI 预编译的 TokenFactory 部署文件…", "pending");
+  const response = await fetch("./TokenFactory.json?v=1", { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error("未找到预编译合约文件（HTTP " + response.status + "）。请等待官网构建完成后刷新页面。");
+  }
+  const artifact = await response.json();
+  const bytecode = artifact.bytecode?.object || artifact.evm?.bytecode?.object;
+  if (!Array.isArray(artifact.abi) || typeof bytecode !== "string" || !bytecode || bytecode === "0x") {
+    throw new Error("预编译合约文件不完整，缺少 ABI 或部署字节码。");
+  }
+  status("预编译文件加载成功，准备请求钱包部署…", "success");
+  return {
+    abi: artifact.abi,
+    evm: { bytecode: { object: bytecode.startsWith("0x") ? bytecode.slice(2) : bytecode } }
   };
-  return await new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./deploy-compiler-worker.js?v=f23fb265", import.meta.url), { type: "module" });
-    let settled = false;
-    const finish = (callback, value) => {
-      if (settled) return;
-      settled = true;
-      worker.terminate();
-      callback(value);
-    };
-    worker.onmessage = (event) => {
-      const message = event.data || {};
-      if (message.type === "status") {
-        status(message.message, "pending");
-      } else if (message.type === "success") {
-        finish(resolve, message.artifact);
-      } else if (message.type === "error") {
-        finish(reject, new Error(message.error || "后台编译失败"));
-      }
-    };
-    worker.onerror = (event) => {
-      finish(reject, new Error("Solidity 后台编译线程启动失败：" + (event.message || "未知 Worker 错误")));
-    };
-    worker.onmessageerror = () => {
-      finish(reject, new Error("无法读取后台编译线程的返回结果"));
-    };
-    worker.postMessage(input);
-  });
 }
 
 async function deployFactory() {
