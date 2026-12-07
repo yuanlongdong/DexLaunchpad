@@ -74,6 +74,24 @@ window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
 For mainnet, retain chain ID 56 and the mainnet RPC/explorer. Do not publish a
 testnet factory address in the mainnet configuration.
 
+## GitHub Pages deployment
+
+The repository deploys the static frontend from `frontend/` to GitHub Pages
+through `.github/workflows/pages.yml` whenever frontend files change on
+`main`. The workflow creates `index.html` from the token creation page and
+publishes both the token creation and factory deployment pages.
+
+Expected project-site URL:
+`https://yuanlongdong.github.io/DexLaunchpad/`
+
+If the first Pages workflow reports that Pages is not enabled, open the
+repository **Settings → Pages**, set **Build and deployment → Source** to
+**GitHub Actions**, save, and rerun the Pages workflow. The frontend currently
+has no deployed TokenFactory address in `frontend/config.js`; factory
+deployment and configuration are still required before the token creation
+flow can be used. The factory deployment page itself can be used to deploy
+the factory on BSC Testnet.
+
 ### Browser-based factory deployment
 
 Open `frontend/deploy-factory.html` from an HTTPS static site. Connect MetaMask,
