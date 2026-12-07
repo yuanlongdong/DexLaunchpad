@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {Test} from "forge-std/Test.sol";
+import {PoolManager} from "@uniswap/v4-core/src/PoolManager.sol";
+import {TestERC20} from "@uniswap/v4-core/src/test/TestERC20.sol";
+import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
+import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
+import {DexLaunchpadHook} from "../src/hooks/DexLaunchpadHook.sol";
+import {PositionManager} from "@uniswap/v4-periphery/src/PositionManager.sol";
+import {Actions} from "@uniswap/v4-periphery/src/libraries/Actions.sol";
+import {IPositionDescriptor} from "@uniswap/v4-periphery/src/interfaces/IPositionDescriptor.sol";
+import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
+import {IWETH9} from "@uniswap/v4-periphery/src/interfaces/external/IWETH9.sol";
+import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
+import {Permit2} from "permit2/src/Permit2.sol";
+import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+
+contract TestPositionDescriptor is IPositionDescriptor {
+    function tokenURI(IPositionManager, uint256) external pure returns (string memory) { return ""; }
+    function flipRatio(address, address) external pure returns (bool) { return false; }
+    function currencyRatioPriority(address) external pure returns (int256) { return 0; }
+    function wrappedNative() external pure returns (address) { return address(0); }
+    function nativeCurrencyLabel() external pure returns (string memory) { return "BNB"; }
+    function poolManager() external pure returns (IPoolManager) { return IPoolManager(address(0)); }
+}
+
+/// @notice The creator must own the Position NFT; platform contracts must not custody LP tokens.
+contract DexLaunchpadPositionManagerTest is Test {
+    address internal constant TREASURY = address(0xBEEF);
+    uint256 internal constant SUPPLY = 1e27;
+    uint256 internal constant LIQUIDITY = 1e18;
+
+    PoolManager internal poolManager;
+    Permit2 internal permit2;
+    PositionManager internal positionManager;
+    TestERC20 internal tokenA;
+    TestERC20 internal tokenB;
+    DexLaunchpadHook internal hook;
+    PoolKey internal key;
+
+    function setUp() public {
+        poolManager = new PoolManager(address(this));
+        permit2 = new Permit2();
+        positionManager = new PositionManager(
+            IPoolManager(address(poolManager)),
+            IAllowanceTransfer(address(permit2)),
+            50_000,
+            IPositionDescriptor(address(new TestPositionDescriptor())),
+            IWETH9(address(0))
+        );
+
+        tokenA = new TestERC20(SUPPLY);
+        tokenB = new TestERC20(SUPPLY);
+        hook = _deployMinedHook();
+
+        (Currency currency0, Currency currency1) = address(tokenA) < address(tokenB)
+            ? (Currency.wrap(address(tokenA)), Currency.wrap(address(tokenB)))
+            : (Currency.wrap(address(tokenB)), Currency.wrap(address(tokenA)));
+
+        key = PoolKey({
+            currency0: currency0,
+            currency1: currency1,
+            fee: 3000,
+            tickSpacing: 60,
+            hooks: IHooks(address(hook))
+        });
+
+        positionManager.initializePool(key, uint160(1 << 96));
+
+        tokenA.approve(address(permit2), type(uint256).max);
+        tokenB.approve(address(permit2), type(uint256).max);
+        permit2.approve(address(tokenA), address(positionManager), type(uint160).max, type(uint48).max);
+        permit2.approve(address(tokenB), address(positionManager), type(uint160).max, type(uint48).max);
+    }
+
+    function testMintPositionNFTDirectlyToCreatorWithoutCustody() public {
+        bytes memory actions = abi.encodePacked(uint8(Actions.MINT_POSITION), uint8(Actions.SETTLE_PAIR));
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(
+            key, int24(-600), int24(600), LIQUIDITY,
+            type(uint128).max, type(uint128).max, address(this), bytes("")
+        );
+        params[1] = abi.encode(key.currency0, key.currency1);
+
+        uint256 tokenABefore = tokenA.balanceOf(address(this));
+        uint256 tokenBBefore = tokenB.balanceOf(address(this));
+        uint256 treasury0Before = key.currency0.balanceOf(TREASURY);
+        uint256 treasury1Before = key.currency1.balanceOf(TREASURY);
+
+        positionManager.modifyLiquidities(abi.encode(actions, params), block.timestamp + 1 days);
+
+        assertEq(IERC721(address(positionManager)).ownerOf(1), address(this), "creator must own LP NFT");
+        assertEq(positionManager.nextTokenId(), 2, "one position NFT must be minted");
+        assertEq(tokenA.balanceOf(address(positionManager)), 0, "platform must not custody token A");
+        assertEq(tokenB.balanceOf(address(positionManager)), 0, "platform must not custody token B");
+        assertLt(tokenA.balanceOf(address(this)), tokenABefore, "creator supplies token A");
+        assertLt(tokenB.balanceOf(address(this)), tokenBBefore, "creator supplies token B");
+        assertEq(key.currency0.balanceOf(TREASURY), treasury0Before, "liquidity creation has no swap fee");
+        assertEq(key.currency1.balanceOf(TREASURY), treasury1Before, "liquidity creation has no swap fee");
+    }
+
+    function _deployMinedHook() internal returns (DexLaunchpadHook deployed) {
+        bytes memory initCode = abi.encodePacked(
+            type(DexLaunchpadHook).creationCode,
+            abi.encode(IPoolManager(address(poolManager)), TREASURY)
+        );
+        bytes32 initCodeHash = keccak256(initCode);
+        for (uint256 i; i < 1_000_000; ++i) {
+            bytes32 salt = bytes32(i);
+            address predicted = address(uint160(uint256(keccak256(
+                abi.encodePacked(bytes1(0xff), address(this), salt, initCodeHash)
+            ))));
+            if ((uint160(predicted) & 0x3fff) == 0x44) {
+                deployed = new DexLaunchpadHook{salt: salt}(IPoolManager(address(poolManager)), TREASURY);
+                assertEq(address(deployed), predicted);
+                return deployed;
+            }
+        }
+        revert("CREATE2_SALT_NOT_FOUND");
+    }
+}
