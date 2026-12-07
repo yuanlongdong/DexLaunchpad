@@ -48,6 +48,7 @@ jobs:
           node --check frontend/config.js
           node frontend/v4-math.test.mjs
           node frontend/manage-liquidity-utils.test.mjs
+          node frontend/theme.test.mjs
 
       - name: Validate HTML links and page structure
         run: |
