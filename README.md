@@ -54,7 +54,7 @@ BSC Testnet uses chain ID 97 (hex `0x61`), native currency `tBNB`, RPC
 `https://testnet.bscscan.com`. Confirm the network details against the
 [official BNB Chain RPC documentation](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint/).
 
-Get test BNB from the [BNB Chain Testnet Faucet](https://www.bnbchain.org/en/testnet-faucet)
+Get test BNB from the [BNB Chain Testnet Faucet](https://docs.bnbchain.org/bnb-smart-chain/developers/faucet/)
 (or the faucet linked from the official docs). Never use a mainnet private key
 for testnet deployment.
 
