@@ -226,28 +226,6 @@
     </div>
     <div class="container footer-bottom"><span>© 2026 DexLaunchpad. Built for BNB Chain.</span><span>请在签名前核对网络、地址与交易费用。</span></div>
   </footer>
-  <script>
-    (() => {
-      const key = "dexlaunchpad-theme";
-      const root = document.documentElement;
-      const saved = localStorage.getItem(key);
-      const systemLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-      let theme = saved || (systemLight ? "light" : "dark");
-      const apply = () => {
-        root.dataset.theme = theme;
-        const light = theme === "light";
-        const label = light ? "浅色" : "深色";
-        const icon = light ? "☾" : "☼";
-        document.getElementById("theme-label").textContent = label;
-        document.getElementById("theme-icon").textContent = icon;
-        document.getElementById("sidebar-theme-icon").textContent = icon;
-        document.getElementById("theme-toggle").setAttribute("aria-label", light ? "切换到深色主题" : "切换到浅色主题");
-      };
-      const toggle = event => { event.preventDefault(); theme = theme === "dark" ? "light" : "dark"; localStorage.setItem(key, theme); apply(); };
-      document.getElementById("theme-toggle").addEventListener("click", toggle);
-      document.getElementById("sidebar-theme-toggle").addEventListener("click", toggle);
-      apply();
-    })();
-  </script>
+  <script src="./theme.js"></script>
 </body>
 </html>
