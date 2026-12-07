@@ -18,6 +18,7 @@ import {SafeCast} from "@uniswap/v4-core/src/libraries/SafeCast.sol";
 ///      Deploy through the CREATE2 salt-mining script, never with a normal CREATE.
 contract DexLaunchpadHook is IHooks {
     using SafeCast for uint256;
+    using SafeCast for uint256;
 
     uint256 public constant PLATFORM_FEE_BPS = 25;
     uint256 private constant BPS_DENOMINATOR = 10_000;
@@ -163,6 +164,18 @@ contract DexLaunchpadHook is IHooks {
         emit PlatformFeeCollected(
             Currency.unwrap(feeCurrency), treasury, fee, exactInput, params.zeroForOne
         );
-        return (IHooks.afterSwap.selector, int128(fee));
+        return (IHooks.afterSwap.selector, fee.toInt128());
     }
+    function beforeDonate(address, PoolKey calldata, uint256, uint256, bytes calldata)
+        external pure returns (bytes4)
+    {
+        revert OnlyPoolManager();
+    }
+
+    function afterDonate(address, PoolKey calldata, uint256, uint256, bytes calldata)
+        external pure returns (bytes4)
+    {
+        revert OnlyPoolManager();
+    }
+
 }
