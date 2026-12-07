@@ -22,6 +22,10 @@ contract TokenFactoryTest is Test {
         vm.deal(creator, 10 ether);
     }
 
+    function testFactoryVersionIsTwo() public view {
+        assertEq(factory.FACTORY_VERSION(), 2);
+    }
+
     function testCreateTokenMintsWholeSupplyToCreatorAndForwardsFee() public {
         vm.prank(creator);
         address tokenAddress = factory.createToken{value: fee}(
