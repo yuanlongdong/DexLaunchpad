@@ -133,10 +133,11 @@ Copy the deployed TokenFactory address into `frontend/config.js` as `factoryAddr
 
 ## Uniswap v4 status and safety gates
 
-The Hook implementation and test suite are in place. CI currently runs 29
-Solidity tests covering TokenFactory, Hook behavior against a real local
-Uniswap v4 PoolManager, and PositionManager LP NFT ownership. The frontend
-also runs syntax checks and integer-math unit tests.
+The Hook implementation and test suite are in place. CI covers TokenFactory, Hook behavior against a real local Uniswap v4
+PoolManager, and PositionManager LP NFT ownership, withdrawal, partial
+withdrawal, and fee-collection action paths. The frontend also runs syntax
+checks and integer-math unit tests. Use the Solidity CI workflow's manual
+dispatch when a branch update does not automatically start a run.
 
 The liquidity page currently supports ERC-20/ERC-20 pools and a full-range LP
 position. The creator supplies both assets and receives the PositionManager
