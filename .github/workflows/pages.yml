@@ -30,12 +30,29 @@ jobs:
         with:
           enablement: true
 
+      - name: Install Foundry and OpenZeppelin
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Build TokenFactory V2 artifact
+        run: |
+          forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-commit
+          forge build src/factory/TokenFactory.sol
+          artifact="$(find out -type f -name 'TokenFactory.json' -print -quit)"
+          test -n "$artifact"
+          cp "$artifact" frontend/TokenFactory.json
+          node -e "const a=require('./frontend/TokenFactory.json'); if(!Array.isArray(a.abi)||!a.bytecode?.object) process.exit(1); console.log('V2 TokenFactory ABI and bytecode verified')"
+
       - name: Validate homepage and frontend JavaScript
         run: |
           test -f frontend/index.html
           test -f frontend/home.css
           test -f frontend/create-token.html
+          test -f frontend/deploy-factory.html
+          test -f frontend/deploy-factory.js
           node --input-type=module --check < frontend/create-token.js
+          node --input-type=module --check < frontend/deploy-factory.js
           touch frontend/.nojekyll
 
       - name: Upload Pages artifact

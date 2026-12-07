@@ -32,6 +32,9 @@ jobs:
           test -f frontend/create-token.html
           test -f frontend/create-token.css
           test -f frontend/create-token.js
+          test -f frontend/deploy-factory.html
+          test -f frontend/deploy-factory.js
+          test -f frontend/deploy-factory.css
           test -f frontend/create-liquidity.html
           test -f frontend/create-liquidity.js
           test -f frontend/manage-liquidity.html
@@ -43,6 +46,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --input-type=module --check < frontend/create-token.js
+          node --input-type=module --check < frontend/deploy-factory.js
           node --input-type=module --check < frontend/create-liquidity.js
           node --input-type=module --check < frontend/manage-liquidity.js
           node --check frontend/config.js
@@ -82,7 +86,7 @@ jobs:
                   if self.title_open and data.strip():
                       self.has_title = True
 
-          for path in (Path("frontend/index.html"), Path("frontend/create-token.html"), Path("frontend/create-liquidity.html"), Path("frontend/manage-liquidity.html")):
+          for path in (Path("frontend/index.html"), Path("frontend/create-token.html"), Path("frontend/create-liquidity.html"), Path("frontend/manage-liquidity.html"), Path("frontend/deploy-factory.html")):
               parser = Page()
               parser.feed(path.read_text(encoding="utf-8"))
               assert parser.has_title, f"{path}: missing title"
