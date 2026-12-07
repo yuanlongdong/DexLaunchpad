@@ -12,6 +12,10 @@ import {PositionManager} from "@uniswap/v4-periphery/src/PositionManager.sol";
 import {Actions} from "@uniswap/v4-periphery/src/libraries/Actions.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
+import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 
 /// @notice Opt-in integration test against deployed BNB Chain mainnet V4 contracts.
 /// @dev Run with --fork-url $BSC_MAINNET_RPC_URL. This test never broadcasts transactions.
@@ -26,6 +30,7 @@ contract BscMainnetV4ForkTest is Test {
 
     IPoolManager internal manager;
     PositionManager internal positionManager;
+    PoolSwapTest internal swapRouter;
     TestERC20 internal tokenA;
     TestERC20 internal tokenB;
     DexLaunchpadHook internal hook;
@@ -41,6 +46,7 @@ contract BscMainnetV4ForkTest is Test {
 
         manager = IPoolManager(POOL_MANAGER);
         positionManager = PositionManager(payable(POSITION_MANAGER));
+        swapRouter = new PoolSwapTest(manager);
         assertEq(_readPoolManager(POSITION_MANAGER), POOL_MANAGER, "PositionManager PoolManager mismatch");
         assertEq(_readPoolManager(STATE_VIEW), POOL_MANAGER, "StateView PoolManager mismatch");
 
@@ -62,6 +68,8 @@ contract BscMainnetV4ForkTest is Test {
 
         tokenA.approve(PERMIT2, type(uint256).max);
         tokenB.approve(PERMIT2, type(uint256).max);
+        tokenA.approve(address(swapRouter), type(uint256).max);
+        tokenB.approve(address(swapRouter), type(uint256).max);
         IAllowanceTransfer(PERMIT2).approve(
             address(tokenA), POSITION_MANAGER, type(uint160).max, type(uint48).max
         );
@@ -100,6 +108,32 @@ contract BscMainnetV4ForkTest is Test {
         assertEq(tokenB.balanceOf(POSITION_MANAGER), 0, "PositionManager must not custody token B");
     }
 
+    function testDeployedBscV4HookCollectsExactInputFeeBothDirections() public {
+        if (block.chainid != 56) vm.skip(true);
+        positionManager.initializePool(key, uint160(1 << 96));
+        bytes memory actions = abi.encodePacked(uint8(Actions.MINT_POSITION), uint8(Actions.SETTLE_PAIR));
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(key, int24(-600), int24(600), LIQUIDITY, type(uint128).max, type(uint128).max, address(this), bytes(""));
+        params[1] = abi.encode(key.currency0, key.currency1);
+        positionManager.modifyLiquidities(abi.encode(actions, params), block.timestamp + 1 hours);
+        _assertExactInputFee(true);
+        _assertExactInputFee(false);
+    }
+
+    function _assertExactInputFee(bool zeroForOne) internal {
+        Currency outputCurrency = zeroForOne ? key.currency1 : key.currency0;
+        uint256 treasuryBefore = outputCurrency.balanceOf(TREASURY);
+        BalanceDelta result = swapRouter.swap(key, SwapParams({
+            zeroForOne: zeroForOne,
+            amountSpecified: -int256(1e15),
+            sqrtPriceLimitX96: zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
+        }), PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}), "");
+        uint256 fee = outputCurrency.balanceOf(TREASURY) - treasuryBefore;
+        int128 netOutput = zeroForOne ? result.amount1() : result.amount0();
+        assertGt(netOutput, 0, "swap must return output");
+        assertGt(fee, 0, "treasury must receive platform fee");
+        assertEq(fee, ((uint256(uint128(netOutput)) + fee) * 25) / 10_000, "platform fee must be 25 bps of gross output");
+    }
     function _readPoolManager(address target) internal view returns (address value) {
         (bool ok, bytes memory result) = target.staticcall(abi.encodeWithSignature("poolManager()"));
         require(ok && result.length >= 32, "poolManager() getter unavailable");
