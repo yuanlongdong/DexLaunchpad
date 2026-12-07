@@ -44,6 +44,43 @@ contract TokenFactoryTest is Test {
         assertEq(factory.tokenAt(0), tokenAddress);
     }
 
+    function testAcceptsMaximumMetadataLengths() public {
+        string memory maxName = new string(64);
+        string memory maxSymbol = new string(16);
+        vm.prank(creator);
+        address tokenAddress = factory.createToken{value: fee}(
+            maxName, maxSymbol, 1, 18, fee
+        );
+        LaunchToken token = LaunchToken(tokenAddress);
+        assertEq(bytes(token.name()).length, 64);
+        assertEq(bytes(token.symbol()).length, 16);
+    }
+
+    function testRejectsNameLongerThanMaximum() public {
+        string memory longName = new string(65);
+        vm.prank(creator);
+        vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
+        factory.createToken{value: fee}(longName, "EX", 1, 18, fee);
+    }
+
+    function testRejectsSymbolLongerThanMaximum() public {
+        string memory longSymbol = new string(17);
+        vm.prank(creator);
+        vm.expectRevert(TokenFactory.InvalidTokenParameters.selector);
+        factory.createToken{value: fee}("Example", longSymbol, 1, 18, fee);
+    }
+
+    function testRevertsWithReadableErrorOnSupplyOverflow() public {
+        uint256 tooLargeSupply = type(uint256).max;
+        vm.prank(creator);
+        vm.expectRevert(abi.encodeWithSelector(
+            LaunchToken.SupplyOverflow.selector, tooLargeSupply, uint8(1)
+        ));
+        factory.createToken{value: fee}(
+            "Overflow", "OVF", tooLargeSupply, 1, fee
+        );
+    }
+
     function testSupportsZeroDecimals() public {
         vm.prank(creator);
         address tokenAddress = factory.createToken{value: fee}(
