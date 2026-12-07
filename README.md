@@ -21,7 +21,7 @@ The wallet connection, BSC chain switching, ethers v6 BrowserProvider/Contract f
 
 - `src/token/LaunchToken.sol`: fixed supply, configurable decimals (0–18), minted once to the creator. No mint authority, transfer tax, blacklist or pause switch.
 - `src/factory/TokenFactory.sol`: validates metadata and supply, deploys LaunchToken, records it and forwards the exact creation fee to Treasury. V2 adds a caller-supplied `maxFee` guard and `FACTORY_VERSION()`; the frontend refuses to submit transactions to an older factory.
-- Treasury is an externally supplied payable address. Use a multisig in production.
+- Owner and Treasury must be different addresses; the constructor, treasury setter, ownership acceptance path and deployment script enforce this separation. In production, use independently governed multisigs (for example, a Safe for protocol administration and a separate Safe for fee custody). Do not use the same EOA or Safe for both roles. Ownership transfer uses Ownable2Step: the proposed owner must explicitly accept.
 
 ### Frontend
 
