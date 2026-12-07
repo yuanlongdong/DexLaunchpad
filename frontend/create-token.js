@@ -83,16 +83,24 @@ async function connectWallet() {
     factory = undefined;
     $("create-button").disabled = true;
     $("create-button").textContent = "等待配置 TokenFactory";
-    status("钱包已连接。当前尚未配置 TokenFactory，请先打开“部署工厂”页面部署合约，再将地址填写到 frontend/config.js。", "error");
+    status("TokenFactory 地址尚未配置，请检查官网网络配置。", "error");
     return;
   }
 
   await ensureBsc();
+  const code = await provider.getCode(config.factoryAddress);
+  if (!code || code === "0x") {
+    factory = undefined;
+    $("create-button").disabled = true;
+    $("create-button").textContent = "工厂合约未找到";
+    throw new Error("当前网络上该工厂地址没有合约代码。请核对网络和 Factory Address。");
+  }
   factory = new ethers.Contract(config.factoryAddress, FACTORY_ABI, signer);
+  const fee = await factory.creationFee();
+  $("creation-fee").textContent = ethers.formatEther(fee) + " BNB";
   $("create-button").disabled = false;
   $("create-button").textContent = "创建代币";
-  await refreshFee();
-  status(`钱包已连接，当前网络为 ${config.chainName || (Number(config.chainId) === 97 ? "BSC 测试网" : "BSC 主网")}。`, "success");
+  status(`工厂验证成功，已连接 ${config.chainName || (Number(config.chainId) === 97 ? "BSC 测试网" : "BSC 主网")}。可以创建代币。`, "success");
 }
 function validateForm() {
   const name = $("token-name").value.trim();
