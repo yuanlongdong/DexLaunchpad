@@ -77,7 +77,7 @@ try {
               return { poolKey: { currency0: token0, currency1: token1, fee: 3000, hooks: "0x0000000000000000000000000000000000000000" }, info };
             }
             async symbol() { return this.address === token0 ? "AAA" : "BBB"; }
-            async decimals() { return 18; }
+            async decimals() { return this.address === token0 ? 18 : 6; }
             async modifyLiquidities(unlockData) {
               const outer = JSON.parse(unlockData);
               const actions = outer.values[0];
