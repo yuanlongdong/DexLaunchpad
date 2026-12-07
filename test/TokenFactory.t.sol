@@ -102,6 +102,29 @@ contract TokenFactoryTest is Test {
         factory.createToken{value: fee + 1}("Example", "EX", 1000, 18, fee);
     }
 
+    function testFuzzCreateTokenRespectsMaxFee(uint96 currentFeeSeed, uint96 maxFeeSeed) public {
+        uint256 feeCap = factory.MAX_CREATION_FEE();
+        uint256 currentFee = uint256(currentFeeSeed) % (feeCap + 1);
+        uint256 maxFee = uint256(maxFeeSeed) % (feeCap + 1);
+
+        factory.setCreationFee(currentFee);
+        vm.deal(creator, currentFee + 1 ether);
+        vm.prank(creator);
+
+        if (currentFee > maxFee) {
+            vm.expectRevert(
+                abi.encodeWithSelector(TokenFactory.FeeExceedsMax.selector, currentFee, maxFee)
+            );
+            factory.createToken{value: currentFee}("Fuzz Token", "FUZ", 1, 18, maxFee);
+            assertEq(factory.tokenCount(), 0);
+        } else {
+            address token = factory.createToken{value: currentFee}("Fuzz Token", "FUZ", 1, 18, maxFee);
+            assertTrue(factory.isLaunchToken(token));
+            assertEq(treasury.balance, currentFee);
+            assertEq(factory.tokenCount(), 1);
+        }
+    }
+
     function testRevertsWhenFeeIncreasesAboveUserMaximum() public {
         factory.setCreationFee(fee + 1);
         vm.prank(creator);
