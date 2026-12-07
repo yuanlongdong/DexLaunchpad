@@ -70,6 +70,7 @@ contract BscMainnetV4ForkTest is Test {
     }
 
     function testDeployedBscV4PositionManagerMintsLpNftToCreator() public {
+        uint256 expectedTokenId = positionManager.nextTokenId();
         positionManager.initializePool(key, uint160(1 << 96));
 
         bytes memory actions = abi.encodePacked(
@@ -92,7 +93,7 @@ contract BscMainnetV4ForkTest is Test {
             abi.encode(actions, params), block.timestamp + 1 hours
         );
 
-        assertEq(IERC721(POSITION_MANAGER).ownerOf(1), address(this), "creator must own LP NFT");
+        assertEq(IERC721(POSITION_MANAGER).ownerOf(expectedTokenId), address(this), "creator must own LP NFT");
         assertEq(tokenA.balanceOf(POSITION_MANAGER), 0, "PositionManager must not custody token A");
         assertEq(tokenB.balanceOf(POSITION_MANAGER), 0, "PositionManager must not custody token B");
     }
