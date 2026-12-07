@@ -1,5 +1,4 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
-import solc from "https://esm.sh/solc@0.8.26";
 
 const $ = (id) => document.getElementById(id);
 const SOURCE_COMMIT = "fb378b364eee5c7fafa45992a96d8351b7d93ceb";
@@ -37,6 +36,11 @@ function connectWallet() {
 window.addEventListener("dex-wallet-connected", () => {
   try { connectWallet(); } catch (error) { status(error.message, "error"); }
 });
+
+// 兼容先连接钱包、后完成部署模块初始化的情况。
+if (window.DEX_LAUNCHPAD_WALLET) {
+  try { connectWallet(); } catch (error) { status(error.message, "error"); }
+}
 
 async function switchNetwork() {
   const net = networkConfig();
@@ -104,6 +108,9 @@ async function collectSources() {
   return sources;
 }
 async function compileFactory() {
+  status("正在加载 Solidity 编译器…", "pending");
+  const solcModule = await import("https://esm.sh/solc@0.8.26");
+  const solc = solcModule.default || solcModule;
   status("正在从仓库和 OpenZeppelin 获取固定版本源码…", "pending");
   const sources = await collectSources();
   status(`已获取 ${Object.keys(sources).length} 个 Solidity 源文件，正在浏览器编译…`, "pending");
