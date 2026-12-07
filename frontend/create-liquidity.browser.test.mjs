@@ -48,7 +48,7 @@ function mockEthers(scenario) {
       keccak256:()=> "0x" + "88".repeat(32),
       BrowserProvider:class {
         async getSigner(){return {getAddress:async()=>account};}
-        async getNetwork(){return {chainId:scenario==="wrong-chain"?97n:56n};}
+        async getNetwork(){return {chainId:${scenario === "wrong-chain" ? "97n" : "56n"}};}
         async getCode(address){return scenario==="missing-hook-code" && address.toLowerCase()===hookAddress.toLowerCase()?"0x":"0x6001";}
       },
       Contract:class {
