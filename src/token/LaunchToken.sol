@@ -10,6 +10,7 @@ contract LaunchToken is ERC20 {
     uint8 private immutable _customDecimals;
 
     error InvalidDecimals(uint8 decimals_);
+    error SupplyOverflow(uint256 wholeTokenSupply, uint8 decimals_);
 
     constructor(
         string memory name_,
@@ -21,7 +22,11 @@ contract LaunchToken is ERC20 {
         if (decimals_ > 18) revert InvalidDecimals(decimals_);
         require(initialHolder_ != address(0), "ZERO_HOLDER");
         _customDecimals = decimals_;
-        _mint(initialHolder_, wholeTokenSupply_ * (10 ** uint256(decimals_)));
+        uint256 multiplier = 10 ** uint256(decimals_);
+        if (wholeTokenSupply_ > type(uint256).max / multiplier) {
+            revert SupplyOverflow(wholeTokenSupply_, decimals_);
+        }
+        _mint(initialHolder_, wholeTokenSupply_ * multiplier);
     }
 
     function decimals() public view override returns (uint8) {
