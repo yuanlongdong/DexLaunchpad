@@ -25,7 +25,9 @@ The wallet connection, BSC chain switching, ethers v6 BrowserProvider/Contract f
 
 ### Frontend
 
-- `frontend/create-token.html`: basic creation page.
+- `frontend/index.html`: product homepage and feature navigation.
+- `frontend/home.css`: responsive homepage layout.
+- `frontend/create-token.html` / `frontend/create-token.css`: token creation experience.
 - `frontend/create-token.js`: wallet connection, network check, fee read, transaction submission and event parsing.
 - `frontend/config.js`: set the deployed factory address before publishing.
 
@@ -77,9 +79,12 @@ testnet factory address in the mainnet configuration.
 ## GitHub Pages deployment
 
 The repository deploys the static frontend from `frontend/` to GitHub Pages
-through `.github/workflows/pages.yml` whenever frontend files change on
-`main`. The workflow creates `index.html` from the token creation page and
-publishes the token creation page and its static assets.
+through `.github/workflows/pages.yml` after the Solidity CI workflow succeeds
+on `main`. The homepage is `frontend/index.html`; the token creation page is
+`frontend/create-token.html`. Both pages and their styles/scripts are published
+without copying one page over the other. Pull requests are checked by
+`.github/workflows/frontend-ci.yml` for required assets, JavaScript syntax,
+local links and basic CSS structure.
 
 Expected project-site URL:
 `https://yuanlongdong.github.io/DexLaunchpad/`
