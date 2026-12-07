@@ -29,11 +29,13 @@ function addLink(parent, label, url) {
   parent.append(link);
 }
 function validFactoryConfig() {
-  return Number(config.chainId) === 56 && ethers.isAddress(config.factoryAddress || "") &&
+  return [56, 97].includes(Number(config.chainId)) && ethers.isAddress(config.factoryAddress || "") &&
     config.factoryAddress !== ethers.ZeroAddress;
 }
 async function ensureBsc() {
-  const target = "0x38";
+  const chainId = Number(config.chainId);
+  const target = "0x" + chainId.toString(16);
+  const isTestnet = chainId === 97;
   const current = await window.ethereum.request({ method: "eth_chainId" });
   if (current === target) return;
   try {
@@ -47,15 +49,15 @@ async function ensureBsc() {
       method: "wallet_addEthereumChain",
       params: [{
         chainId: target,
-        chainName: config.chainName || "BNB Smart Chain",
-        nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
-        rpcUrls: [config.rpcUrl || "https://bsc-dataseed.bnbchain.org"],
-        blockExplorerUrls: [config.explorerUrl || "https://bscscan.com"]
+        chainName: config.chainName || (isTestnet ? "BNB Smart Chain Testnet" : "BNB Smart Chain"),
+        nativeCurrency: { name: isTestnet ? "Testnet BNB" : "BNB", symbol: isTestnet ? "tBNB" : "BNB", decimals: 18 },
+        rpcUrls: [config.rpcUrl || (isTestnet ? "https://bsc-testnet-dataseed.bnbchain.org" : "https://bsc-dataseed.bnbchain.org")],
+        blockExplorerUrls: [config.explorerUrl || (isTestnet ? "https://testnet.bscscan.com" : "https://bscscan.com")]
       }]
     });
   }
   if (await window.ethereum.request({ method: "eth_chainId" }) !== target) {
-    throw new Error("请切换到 BNB Smart Chain 主网（Chain ID 56）");
+    throw new Error(`请切换到 ${config.chainName || (isTestnet ? "BSC 测试网" : "BSC 主网")}（Chain ID ${chainId}）`);
   }
 }
 async function refreshFee() {
@@ -77,7 +79,7 @@ async function connectWallet() {
   $("create-button").disabled = false;
   $("create-button").textContent = "创建代币";
   await refreshFee();
-  status("钱包已连接，当前网络为 BNB Smart Chain。", "success");
+  status(`钱包已连接，当前网络为 ${config.chainName || (Number(config.chainId) === 97 ? "BSC 测试网" : "BSC 主网")}。`, "success");
 }
 function validateForm() {
   const name = $("token-name").value.trim();
