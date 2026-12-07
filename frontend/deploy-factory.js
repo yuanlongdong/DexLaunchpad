@@ -1,0 +1,200 @@
+import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
+import solc from "https://esm.sh/solc@0.8.26";
+
+const $ = (id) => document.getElementById(id);
+const SOURCE_COMMIT = "fb378b364eee5c7fafa45992a96d8351b7d93ceb";
+const OZ_TAG = "v5.2.0";
+const NETWORKS = {
+  97: { name: "BNB Smart Chain Testnet", rpc: "https://bsc-testnet-dataseed.bnbchain.org", explorer: "https://testnet.bscscan.com", hex: "0x61" },
+  56: { name: "BNB Smart Chain", rpc: "https://bsc-dataseed.bnbchain.org", explorer: "https://bscscan.com", hex: "0x38" }
+};
+let provider;
+let signer;
+let account = "";
+
+function status(message, kind = "") {
+  $("status").textContent = message;
+  $("status").dataset.kind = kind;
+}
+function networkConfig() { return NETWORKS[Number($("network").value)]; }
+function shortAddress(value) { return value ? value.slice(0, 6) + "..." + value.slice(-4) : ""; }
+
+async function connectWallet() {
+  if (!window.ethereum) throw new Error("没有检测到 MetaMask 或兼容钱包");
+  await window.ethereum.request({ method: "eth_requestAccounts" });
+  provider = new ethers.BrowserProvider(window.ethereum);
+  signer = await provider.getSigner();
+  account = ethers.getAddress(await signer.getAddress());
+  $("wallet-status").textContent = shortAddress(account);
+  $("owner").value ||= account;
+  $("treasury").value ||= account;
+  $("deploy-button").disabled = false;
+  status("钱包已连接。请核对 Owner、Treasury 和网络后部署。", "success");
+}
+
+async function switchNetwork() {
+  const net = networkConfig();
+  const current = await window.ethereum.request({ method: "eth_chainId" });
+  if (current.toLowerCase() !== net.hex) {
+    try {
+      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: net.hex }] });
+    } catch (error) {
+      if (error.code !== 4902) throw error;
+      await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
+        chainId: net.hex,
+        chainName: net.name,
+        nativeCurrency: { name: Number($("network").value) === 97 ? "Testnet BNB" : "BNB", symbol: Number($("network").value) === 97 ? "tBNB" : "BNB", decimals: 18 },
+        rpcUrls: [net.rpc],
+        blockExplorerUrls: [net.explorer]
+      }] });
+    }
+  }
+  provider = new ethers.BrowserProvider(window.ethereum);
+  signer = await provider.getSigner();
+  account = ethers.getAddress(await signer.getAddress());
+}
+
+function normalizePath(path) {
+  const parts = [];
+  for (const part of path.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+}
+function resolveImport(from, imported) {
+  return imported.startsWith(".")
+    ? normalizePath(from.slice(0, from.lastIndexOf("/") + 1) + imported)
+    : imported;
+}
+async function fetchSource(path) {
+  const url = path.startsWith("@openzeppelin/contracts/")
+    ? `https://raw.githubusercontent.com/OpenZeppelin/openzeppelin-contracts/${OZ_TAG}/contracts/${path.slice("@openzeppelin/contracts/".length)}`
+    : `https://raw.githubusercontent.com/yuanlongdong/DexLaunchpad/${SOURCE_COMMIT}/${path}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`获取 Solidity 源码失败：${path}（HTTP ${response.status}）`);
+  return response.text();
+}
+async function collectSources() {
+  const sources = {};
+  const pending = ["src/factory/TokenFactory.sol"];
+  while (pending.length) {
+    const path = pending.pop();
+    if (sources[path]) continue;
+    const content = await fetchSource(path);
+    sources[path] = { content };
+    const imports = [...content.matchAll(/\bimport\s+(?:[^"']*?\s+from\s+)?["']([^"']+)["'];/g)];
+    for (const match of imports) {
+      const dependency = resolveImport(path, match[1]);
+      if (!sources[dependency] && !pending.includes(dependency)) pending.push(dependency);
+    }
+  }
+  return sources;
+}
+async function compileFactory() {
+  status("正在从仓库和 OpenZeppelin 获取固定版本源码…", "pending");
+  const sources = await collectSources();
+  status(`已获取 ${Object.keys(sources).length} 个 Solidity 源文件，正在浏览器编译…`, "pending");
+  const input = {
+    language: "Solidity",
+    sources,
+    settings: {
+      optimizer: { enabled: true, runs: 200 },
+      evmVersion: "cancun",
+      outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } }
+    }
+  };
+  const output = JSON.parse(solc.compile(JSON.stringify(input)));
+  const errors = (output.errors || []).filter(item => item.severity === "error");
+  if (errors.length) throw new Error(errors.map(item => item.formattedMessage).join("\n"));
+  const artifact = output.contracts?.["src/factory/TokenFactory.sol"]?.TokenFactory;
+  if (!artifact?.evm?.bytecode?.object) throw new Error("编译完成，但没有生成 TokenFactory 部署字节码");
+  return artifact;
+}
+
+async function deployFactory() {
+  $("deploy-button").disabled = true;
+  $("connect-button").disabled = true;
+  $("result").hidden = true;
+  try {
+    if (!window.ethereum) throw new Error("请先安装 MetaMask");
+    if (!signer) await connectWallet();
+    const owner = ethers.getAddress($("owner").value.trim());
+    const treasury = ethers.getAddress($("treasury").value.trim());
+    if (owner === ethers.ZeroAddress || treasury === ethers.ZeroAddress) throw new Error("Owner 和 Treasury 不能是零地址");
+    const feeText = $("fee").value.trim();
+    if (!/^(?:0|[0-9]+)(?:\.[0-9]{1,18})?$/.test(feeText)) throw new Error("服务费格式不正确，最多支持 18 位小数");
+    const fee = ethers.parseEther(feeText);
+    if (fee > ethers.parseEther("1")) throw new Error("创建服务费不能超过 1 BNB");
+    await switchNetwork();
+    const net = networkConfig();
+    const balance = await provider.getBalance(account);
+    if (balance === 0n) throw new Error("部署钱包没有 BNB，无法支付 Gas");
+    status("正在编译 TokenFactory，请稍候…", "pending");
+    const artifact = await compileFactory();
+    status("编译成功。请在钱包中确认部署交易…", "pending");
+    const factory = new ethers.ContractFactory(artifact.abi, "0x" + artifact.evm.bytecode.object, signer);
+    const deployed = await factory.deploy(owner, treasury, fee);
+    status("部署交易已发送，正在等待区块确认…", "pending");
+    await deployed.waitForDeployment();
+    const address = await deployed.getAddress();
+    const txHash = deployed.deploymentTransaction().hash;
+    const configSnippet = `window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
+  chainId: ${Number($("network").value)},
+  chainName: "${net.name}",
+  rpcUrl: "${net.rpc}",
+  explorerUrl: "${net.explorer}",
+  factoryAddress: "${address}"
+});`;
+    const result = $("result");
+    result.replaceChildren();
+    const heading = document.createElement("strong");
+    heading.textContent = "TokenFactory 部署成功";
+    const addressLine = document.createElement("p");
+    addressLine.textContent = "工厂地址：" + address;
+    const txLine = document.createElement("p");
+    txLine.textContent = "部署交易：" + txHash;
+    const config = document.createElement("pre");
+    config.textContent = configSnippet;
+    const copy = document.createElement("button");
+    copy.className = "secondary";
+    copy.type = "button";
+    copy.textContent = "复制前端配置";
+    copy.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(configSnippet);
+      copy.textContent = "已复制";
+    });
+    const addressLink = document.createElement("a");
+    addressLink.href = net.explorer + "/address/" + address;
+    addressLink.target = "_blank";
+    addressLink.rel = "noopener noreferrer";
+    addressLink.textContent = "在区块浏览器查看工厂 ↗";
+    const txLink = document.createElement("a");
+    txLink.href = net.explorer + "/tx/" + txHash;
+    txLink.target = "_blank";
+    txLink.rel = "noopener noreferrer";
+    txLink.textContent = "查看部署交易 ↗";
+    result.append(heading, addressLine, txLine, addressLink, document.createTextNode(" · "), txLink, config, copy);
+    result.hidden = false;
+    status("部署成功！请保存工厂地址，并复制配置到 frontend/config.js。", "success");
+  } catch (error) {
+    status(error?.shortMessage || error?.message || "部署失败", "error");
+  } finally {
+    $("deploy-button").disabled = !signer;
+    $("connect-button").disabled = false;
+  }
+}
+
+$("connect-button").addEventListener("click", async () => {
+  try { await connectWallet(); } catch (error) { status(error?.shortMessage || error?.message || "钱包连接失败", "error"); }
+});
+$("deploy-button").addEventListener("click", deployFactory);
+$("network").addEventListener("change", () => {
+  $("network-label").textContent = Number($("network").value) === 97 ? "BSC 测试网" : "BSC 主网";
+  status("网络已更改。点击部署时钱包会请求切换到所选网络。");
+});
+if (window.ethereum) {
+  window.ethereum.on?.("accountsChanged", () => window.location.reload());
+  window.ethereum.on?.("chainChanged", () => window.location.reload());
+}
