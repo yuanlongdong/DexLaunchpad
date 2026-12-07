@@ -74,6 +74,22 @@ window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
 For mainnet, retain chain ID 56 and the mainnet RPC/explorer. Do not publish a
 testnet factory address in the mainnet configuration.
 
+### Browser-based factory deployment
+
+Open `frontend/deploy-factory.html` from an HTTPS static site. Connect MetaMask,
+choose BSC Testnet (97) first, enter the Owner and Treasury addresses and the
+creation fee, then click **Compile and deploy**. The page compiles the pinned
+TokenFactory source in the browser using Solidity 0.8.26, optimizer 200 and
+Cancun EVM settings; it fetches the project's source at a fixed Git commit and
+OpenZeppelin Contracts v5.2.0 source. The compiled bytecode is sent directly
+through the connected wallet. No private key is requested by the page.
+
+After deployment, copy the generated network/factory configuration into
+`frontend/config.js`. Verify the deployed address and transaction on the
+matching BscScan network. Use a trusted HTTPS host and review the deployment
+page source before connecting a wallet. The browser compiler depends on the
+Solidity compiler CDN and GitHub raw source availability.
+
 ### Deploy TokenFactory
 
 Set these variables in your local shell or an untracked `.env` file:
