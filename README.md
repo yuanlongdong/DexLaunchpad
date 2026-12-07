@@ -28,6 +28,7 @@ The wallet connection, BSC chain switching, ethers v6 BrowserProvider/Contract f
 - `frontend/create-token.html`: one-click token creation page.
 - `frontend/create-token.js`: wallet connection, network check, fee read, transaction submission and event parsing. Successful creation links directly to liquidity setup with the token address prefilled.
 - `frontend/create-liquidity.html` / `frontend/create-liquidity.js`: separate V4 pool and LP position workflow. It checks the network, deployed contract bytecode, Hook permission bits and Hook PoolManager binding before enabling a transaction.
+- `frontend/manage-liquidity.html` / `frontend/manage-liquidity.js`: LP NFT management page. It verifies the connected wallet owns the NFT, reads pool/tick/liquidity information, supports zero-liquidity decrease for LP fee collection, and partial/full liquidity withdrawal. Withdrawal supports user-specified minimum token outputs; all proceeds go directly to the connected NFT owner.
 - `frontend/v4-math.mjs`: integer-only TickMath and liquidity calculations using BigInt; covered by Node unit tests.
 - `frontend/config.js`: testnet TokenFactory config plus explicitly disabled BSC-mainnet V4 deployment template. Do not enable V4 until the production Hook has been deployed and verified.
 
@@ -81,7 +82,7 @@ testnet factory address in the mainnet configuration.
 The repository deploys the static frontend from `frontend/` to GitHub Pages
 through `.github/workflows/pages.yml` whenever frontend files change on
 `main`. The workflow creates `index.html` from the token creation page and
-publishes the token creation, V4 liquidity, and factory deployment pages.
+publishes the token creation, V4 liquidity, LP NFT management, and factory deployment pages.
 It validates frontend JavaScript and V4 integer-math tests before deployment.
 
 Expected project-site URL:
