@@ -2,16 +2,23 @@ name: Solidity CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/v4-hook-foundation]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: solidity-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      BSC_MAINNET_RPC_URL: ${{ secrets.BSC_MAINNET_RPC_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,13 +34,38 @@ jobs:
       - name: Install forge-std
         run: forge install foundry-rs/forge-std@v1.9.6 --no-commit
 
+      - name: Install pinned Uniswap v4 core
+        run: forge install Uniswap/v4-core@bea7f6d1c11cd5dc4f0d5151ffa37a1c239feee6 --no-commit
+
+      - name: Install pinned Uniswap v4 periphery
+        run: forge install Uniswap/v4-periphery@c6e4754dab11bd38c6f08ac51c3c868569e93d64 --no-commit
+
       - name: Build
         run: forge build
 
       - name: Test
         run: forge test -vvv
 
-      - name: Check frontend JavaScript syntax
+      - name: BSC mainnet V4 fork integration (optional)
+        if: ${{ env.BSC_MAINNET_RPC_URL != '' }}
+        run: forge test --match-contract BscMainnetV4ForkTest --fork-url "$BSC_MAINNET_RPC_URL" -vvv
+
+      - name: Check frontend JavaScript syntax and V4 math
         run: |
           node --input-type=module --check < frontend/create-token.js
+          node --input-type=module --check < frontend/create-liquidity.js
+          node --input-type=module --check < frontend/manage-liquidity.js
+          node --input-type=module --check < frontend/manage-liquidity-utils.mjs
+          node --input-type=module --check < frontend/v4-math.mjs
+          node frontend/manage-liquidity-utils.test.mjs
+          node frontend/v4-math.test.mjs
           node --input-type=module --check < frontend/deploy-factory.js
+          node --input-type=module --check < frontend/manage-liquidity.browser.test.mjs
+          node --input-type=module --check < frontend/create-liquidity.browser.test.mjs
+
+      - name: Browser smoke tests for liquidity safety gates
+        run: |
+          npm install --no-save playwright@1.50.0
+          npx playwright install --with-deps chromium
+          node frontend/manage-liquidity.browser.test.mjs
+          node frontend/create-liquidity.browser.test.mjs

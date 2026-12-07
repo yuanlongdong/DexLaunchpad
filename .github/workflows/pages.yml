@@ -41,7 +41,7 @@ jobs:
 
       - name: Build TokenFactory artifact
         run: |
-          forge build
+          forge build src/factory/TokenFactory.sol
           artifact="$(find out -type f -path '*/TokenFactory.json' -print -quit)"
           test -n "$artifact"
           cp "$artifact" frontend/TokenFactory.json
@@ -50,6 +50,8 @@ jobs:
       - name: Prepare static site
         run: |
           test -f frontend/create-token.html
+          test -f frontend/create-liquidity.html
+          test -f frontend/manage-liquidity.html
           test -f frontend/deploy-factory.html
           cp frontend/create-token.html frontend/index.html
           touch frontend/.nojekyll
@@ -57,6 +59,10 @@ jobs:
       - name: Validate frontend JavaScript syntax
         run: |
           node --input-type=module --check < frontend/create-token.js
+          node --input-type=module --check < frontend/create-liquidity.js
+          node --input-type=module --check < frontend/manage-liquidity.js
+          node --input-type=module --check < frontend/v4-math.mjs
+          node frontend/v4-math.test.mjs
           node --input-type=module --check < frontend/deploy-factory.js
 
       - name: Upload Pages artifact

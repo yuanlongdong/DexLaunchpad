@@ -158,6 +158,8 @@ async function createToken(event) {
     result.append(heading, address, txLine);
     addLink(result, "查看代币合约 ↗", (config.explorerUrl || "https://bscscan.com") + "/address/" + tokenAddress);
     result.append(document.createTextNode(" · "));
+    addLink(result, "继续创建流动性池 ↗", "./create-liquidity.html?token=" + encodeURIComponent(tokenAddress));
+    result.append(document.createTextNode(" · "));
     addLink(result, "查看创建交易 ↗", (config.explorerUrl || "https://bscscan.com") + "/tx/" + tx.hash);
     result.hidden = false;
     status("创建成功！代币总量已一次性铸造给当前钱包。", "success");

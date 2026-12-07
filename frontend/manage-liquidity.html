@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10131b">
+  <title>DexLaunchpad · LP NFT 管理</title>
+  <link rel="stylesheet" href="./create-token.css">
+  <script src="./config.js"></script>
+  <script type="module" src="./manage-liquidity.js?v=1"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./index.html"><span class="brand-mark">D</span> DexLaunchpad</a>
+      <nav><a href="./create-token.html">一键发币</a> <a href="./create-liquidity.html">创建流动性</a></nav>
+    </header>
+    <section class="hero">
+      <p class="eyebrow">UNISWAP V4 POSITION MANAGEMENT</p>
+      <h1>管理 LP NFT</h1>
+      <p class="subtitle">LP NFT 始终由项目方钱包持有。你可以查看仓位、领取 LP 手续费，或撤出部分/全部流动性。</p>
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><h2>读取仓位</h2><p>只允许当前连接钱包管理自己拥有的 LP NFT。</p></div><span class="step">03 / MANAGE</span></div>
+      <label>LP NFT 编号<input id="token-id" inputmode="numeric" placeholder="例如 1" required></label>
+      <div class="wallet-row">
+        <button class="secondary" id="connect-button" type="button">连接钱包</button>
+        <span id="wallet-status">尚未连接钱包</span>
+      </div>
+      <button class="primary" id="load-button" type="button" disabled>读取 LP NFT</button>
+      <div id="position-details" class="result" hidden></div>
+      <div class="divider"></div>
+      <h2>领取 LP 手续费</h2>
+      <p>领取操作不减少流动性，只把已累计的 LP 交易手续费提取到当前钱包。平台 Hook 收取的 0.25% 平台费不属于 LP 手续费。</p>
+      <button class="secondary" id="collect-button" type="button" disabled>领取 LP 手续费</button>
+      <div class="divider"></div>
+      <h2>撤出流动性</h2>
+      <label>撤出比例
+        <select id="withdraw-percent">
+          <option value="25">25%</option>
+          <option value="50">50%</option>
+          <option value="75">75%</option>
+          <option value="100" selected>100%（全部撤出）</option>
+        </select>
+      </label>
+      <div class="field-row">
+        <label>Token0 最低收回数量<input id="min-amount0" inputmode="decimal" value="0" placeholder="0"></label>
+        <label>Token1 最低收回数量<input id="min-amount1" inputmode="decimal" value="0" placeholder="0"></label>
+      </div>
+      <p>最低收回数量用于防止撤出时收到的代币低于预期。填写 0 表示不设置该币种的最低数量限制；请结合池子价格和滑点谨慎填写。</p>
+      <button class="primary" id="withdraw-button" type="button" disabled>撤出流动性并收回代币</button>
+      <div id="status" class="status" role="status" aria-live="polite">请先连接钱包。正式 V4 Hook 启用前，管理交易保持禁用。</div>
+    </section>
+    <section class="notice">
+      <strong>安全说明</strong>
+      <p>所有撤出代币和 LP 手续费都直接发送到当前 NFT 所有者钱包，DexLaunchpad 不托管 NFT 或代币。交易需要 NFT 所有者本人在钱包签名。撤出前请确认池子、NFT 编号和流动性比例。</p>
+    </section>
+    <section class="notice">
+      <strong>当前网络状态</strong>
+      <p id="network-gate">正在检查 V4 配置…</p>
+    </section>
+    <footer>DexLaunchpad · BNB Chain</footer>
+  </main>
+</body>
+</html>

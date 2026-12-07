@@ -4,7 +4,17 @@ test = "test"
 script = "script"
 out = "out"
 libs = ["lib"]
-solc_version = "0.8.26"
+auto_detect_solc = true
 optimizer = true
-optimizer_runs = 200
+optimizer_runs = 1
 evm_version = "cancun"
+
+additional_compiler_profiles = [
+  { name = "posm", via_ir = true, optimizer_runs = 1 },
+  { name = "test", via_ir = false }
+]
+
+compilation_restrictions = [
+  { paths = "lib/v4-periphery/src/PositionManager.sol", via_ir = true, optimizer_runs = 1 },
+  { paths = "test/**", via_ir = true, optimizer_runs = 1 }
+]
