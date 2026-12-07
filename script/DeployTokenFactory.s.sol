@@ -14,6 +14,10 @@ contract DeployTokenFactory is Script {
         uint256 creationFee = vm.envUint("CREATION_FEE_WEI");
         uint256 deployerKey = vm.envUint("DEPLOYER_PRIVATE_KEY");
 
+        require(owner != address(0), "OWNER_ZERO_ADDRESS");
+        require(treasury != address(0), "TREASURY_ZERO_ADDRESS");
+        require(owner != treasury, "OWNER_TREASURY_MUST_DIFFER");
+
         vm.startBroadcast(deployerKey);
         factory = new TokenFactory(owner, treasury, creationFee);
         vm.stopBroadcast();
