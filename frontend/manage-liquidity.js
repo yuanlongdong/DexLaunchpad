@@ -5,6 +5,7 @@ const v4 = cfg.v4 || {};
 const $ = id => document.getElementById(id);
 const POSM_ABI = [
   "function ownerOf(uint256 tokenId) view returns (address)",
+  "function poolManager() view returns (address)",
   "function getPositionLiquidity(uint256 tokenId) view returns (uint128)",
   "function getPoolAndPositionInfo(uint256 tokenId) view returns ((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) poolKey,uint256 info)",
   "function modifyLiquidities(bytes unlockData,uint256 deadline) payable"
@@ -62,11 +63,19 @@ async function loadPosition() {
   const network = await provider.getNetwork();
   if (network.chainId !== 56n) throw new Error("请切换到 BNB Smart Chain 主网（Chain ID 56）");
   const pmAddress = validAddress(v4.positionManager, "PositionManager");
-  const code = await provider.getCode(pmAddress);
-  if (!code || code === "0x") throw new Error("PositionManager 地址没有合约代码");
+  const poolManagerAddress = validAddress(v4.poolManager, "PoolManager");
+  const [pmCode, poolManagerCode] = await Promise.all([
+    provider.getCode(pmAddress), provider.getCode(poolManagerAddress)
+  ]);
+  if (!pmCode || pmCode === "0x") throw new Error("PositionManager 地址没有合约代码");
+  if (!poolManagerCode || poolManagerCode === "0x") throw new Error("PoolManager 地址没有合约代码");
+  const pm = new ethers.Contract(pmAddress, POSM_ABI, signer);
+  const boundPoolManager = await pm.poolManager();
+  if (boundPoolManager.toLowerCase() !== poolManagerAddress.toLowerCase()) {
+    throw new Error("PositionManager 绑定的 PoolManager 与配置不一致，拒绝操作");
+  }
   const tokenId = BigInt($("token-id").value.trim());
   if (tokenId <= 0n) throw new Error("LP NFT 编号必须大于 0");
-  const pm = new ethers.Contract(pmAddress, POSM_ABI, signer);
   const owner = await pm.ownerOf(tokenId);
   if (owner.toLowerCase() !== account.toLowerCase()) {
     throw new Error("当前钱包不是该 LP NFT 的所有者；本页面不代替其他钱包管理资产");
