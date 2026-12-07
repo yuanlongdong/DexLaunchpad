@@ -120,6 +120,34 @@ contract BscMainnetV4ForkTest is Test {
         _assertExactInputFee(false);
     }
 
+    function testDeployedBscV4HookCollectsExactOutputFeeBothDirections() public {
+        if (block.chainid != 56) vm.skip(true);
+        positionManager.initializePool(key, uint160(1 << 96));
+        bytes memory actions = abi.encodePacked(uint8(Actions.MINT_POSITION), uint8(Actions.SETTLE_PAIR));
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(key, int24(-600), int24(600), LIQUIDITY, type(uint128).max, type(uint128).max, address(this), bytes(""));
+        params[1] = abi.encode(key.currency0, key.currency1);
+        positionManager.modifyLiquidities(abi.encode(actions, params), block.timestamp + 1 hours);
+        _assertExactOutputFee(true);
+        _assertExactOutputFee(false);
+    }
+
+    function _assertExactOutputFee(bool zeroForOne) internal {
+        Currency inputCurrency = zeroForOne ? key.currency0 : key.currency1;
+        uint256 treasuryBefore = inputCurrency.balanceOf(TREASURY);
+        BalanceDelta result = swapRouter.swap(key, SwapParams({
+            zeroForOne: zeroForOne,
+            amountSpecified: int256(1e14),
+            sqrtPriceLimitX96: zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
+        }), PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}), "");
+        uint256 fee = inputCurrency.balanceOf(TREASURY) - treasuryBefore;
+        int128 inputDelta = zeroForOne ? result.amount0() : result.amount1();
+        assertLt(inputDelta, 0, "trader must pay input");
+        uint256 totalInput = uint256(uint128(-inputDelta));
+        assertGt(fee, 0, "treasury must receive platform fee");
+        assertEq(fee, ((totalInput - fee) * 25) / 10_000, "platform fee must be 25 bps of gross pool input");
+    }
+
     function _assertExactInputFee(bool zeroForOne) internal {
         Currency outputCurrency = zeroForOne ? key.currency1 : key.currency0;
         uint256 treasuryBefore = outputCurrency.balanceOf(TREASURY);
