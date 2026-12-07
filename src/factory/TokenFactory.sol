@@ -36,9 +36,7 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
     event TreasuryUpdated(address indexed oldTreasury, address indexed newTreasury);
     event CreationFeeUpdated(uint256 oldFee, uint256 newFee);
 
-    constructor(address initialOwner_, address payable treasury_, uint256 creationFee_)
-        Ownable(initialOwner_)
-    {
+    constructor(address initialOwner_, address payable treasury_, uint256 creationFee_) Ownable(initialOwner_) {
         if (treasury_ == address(0)) revert InvalidAddress();
         if (treasury_ == initialOwner_) revert OwnerTreasuryMustDiffer();
         if (creationFee_ > MAX_CREATION_FEE) revert InvalidFee();
@@ -56,9 +54,8 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
         uint256 maxFee
     ) external payable nonReentrant returns (address token) {
         if (
-            bytes(name_).length == 0 || bytes(name_).length > 64 ||
-            bytes(symbol_).length == 0 || bytes(symbol_).length > 16 ||
-            wholeTokenSupply_ == 0 || decimals_ > 18
+            bytes(name_).length == 0 || bytes(name_).length > 64 || bytes(symbol_).length == 0
+                || bytes(symbol_).length > 16 || wholeTokenSupply_ == 0 || decimals_ > 18
         ) {
             revert InvalidTokenParameters();
         }
@@ -67,9 +64,7 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
             revert IncorrectCreationFee(creationFee, msg.value);
         }
 
-        LaunchToken created = new LaunchToken(
-            name_, symbol_, wholeTokenSupply_, decimals_, msg.sender
-        );
+        LaunchToken created = new LaunchToken(name_, symbol_, wholeTokenSupply_, decimals_, msg.sender);
         token = address(created);
         isLaunchToken[token] = true;
         _tokens.push(token);
@@ -77,9 +72,7 @@ contract TokenFactory is Ownable2Step, ReentrancyGuard {
         (bool ok,) = treasury.call{value: msg.value}("");
         if (!ok) revert TreasuryTransferFailed();
 
-        emit TokenCreated(
-            token, msg.sender, name_, symbol_, wholeTokenSupply_, decimals_
-        );
+        emit TokenCreated(token, msg.sender, name_, symbol_, wholeTokenSupply_, decimals_);
     }
 
     function setTreasury(address payable newTreasury) external onlyOwner {
