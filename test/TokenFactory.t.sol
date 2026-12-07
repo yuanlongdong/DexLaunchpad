@@ -143,7 +143,8 @@ contract TokenFactoryTest is Test {
     }
 
     function testCreationFeeCannotExceedCap() public {
+        uint256 aboveCap = factory.MAX_CREATION_FEE() + 1;
         vm.expectRevert(TokenFactory.InvalidFee.selector);
-        factory.setCreationFee(factory.MAX_CREATION_FEE() + 1);
+        factory.setCreationFee(aboveCap);
     }
 }
