@@ -50,6 +50,8 @@ jobs:
       - name: Prepare static site
         run: |
           test -f frontend/create-token.html
+          test -f frontend/create-liquidity.html
+          test -f frontend/manage-liquidity.html
           test -f frontend/deploy-factory.html
           cp frontend/create-token.html frontend/index.html
           touch frontend/.nojekyll
