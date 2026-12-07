@@ -10,6 +10,7 @@ import {LaunchToken} from "../token/LaunchToken.sol";
 /// @notice Creates fixed-supply tokens and forwards the exact native creation fee to Treasury.
 contract TokenFactory is Ownable2Step, ReentrancyGuard {
     uint256 public constant MAX_CREATION_FEE = 1 ether;
+    uint256 public constant FACTORY_VERSION = 2;
 
     address payable public treasury;
     uint256 public creationFee;
