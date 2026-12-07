@@ -47,6 +47,33 @@ forge build
 forge test
 ```
 
+### BSC Testnet deployment (recommended first)
+
+BSC Testnet uses chain ID 97 (hex `0x61`), native currency `tBNB`, RPC
+`https://bsc-testnet-dataseed.bnbchain.org` and explorer
+`https://testnet.bscscan.com`. Confirm the network details against the
+[official BNB Chain RPC documentation](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint/).
+
+Get test BNB from the [BNB Chain Testnet Faucet](https://www.bnbchain.org/en/testnet-faucet)
+(or the faucet linked from the official docs). Never use a mainnet private key
+for testnet deployment.
+
+For a testnet deployment, set `BSC_RPC_URL` to the testnet RPC and run the
+same deployment command below. Then set `frontend/config.js` to:
+
+```js
+window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
+  chainId: 97,
+  chainName: "BNB Smart Chain Testnet",
+  rpcUrl: "https://bsc-testnet-dataseed.bnbchain.org",
+  explorerUrl: "https://testnet.bscscan.com",
+  factoryAddress: "YOUR_TESTNET_FACTORY_ADDRESS"
+});
+```
+
+For mainnet, retain chain ID 56 and the mainnet RPC/explorer. Do not publish a
+testnet factory address in the mainnet configuration.
+
 ### Deploy TokenFactory
 
 Set these variables in your local shell or an untracked `.env` file:
