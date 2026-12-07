@@ -1,0 +1,9 @@
+.deploy-form{display:grid;gap:16px}
+.deploy-form label{display:grid;gap:8px}
+.deploy-form .secondary{width:max-content}
+.field-hint{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+#deploy-button{width:100%}
+#deploy-result pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:rgba(0,0,0,.12);border-radius:6px;color:var(--text)}
+#deploy-result button{margin-top:10px}
+#deploy-result a{color:var(--green);text-decoration:underline;text-underline-offset:3px}
+:root[data-theme="light"] #deploy-result pre{background:#edf5ef;color:#17271e}
