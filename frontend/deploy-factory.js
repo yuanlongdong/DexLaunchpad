@@ -51,7 +51,8 @@ async function connectWallet() {
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
   $("wallet-status").textContent = "已连接：" + shortAddress(account);
-  $("deploy-owner").value = account;
+  // 仅在 Owner 为空时使用当前钱包作为默认值，绝不覆盖用户手动输入。
+  if (!$("deploy-owner").value.trim()) $("deploy-owner").value = account;
   $("deploy-button").disabled = false;
   $("deploy-button").textContent = "部署 BSC 测试网 V2 工厂";
   await loadLegacyDefaults();
@@ -85,7 +86,7 @@ async function deployFactory() {
     const owner = validAddress($("deploy-owner").value.trim(), "Owner");
     const treasury = validAddress($("deploy-treasury").value.trim(), "Treasury");
     if (owner.toLowerCase() === treasury.toLowerCase()) throw new Error("Owner 和 Treasury 必须是不同地址");
-    if (owner.toLowerCase() !== account.toLowerCase()) throw new Error("Owner 必须是当前连接的钱包地址");
+    // Owner 可以是另一个由用户控制的地址；部署钱包只负责支付 Gas 和签名。
     const feeText = $("deploy-fee").value.trim();
     if (!/^(?:0|[0-9]+)(?:\.[0-9]{1,18})?$/.test(feeText)) throw new Error("创建服务费格式不正确");
     const fee = ethers.parseEther(feeText);
