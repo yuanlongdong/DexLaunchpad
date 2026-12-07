@@ -156,7 +156,9 @@ async function createToken(event) {
     const txLine = document.createElement("p");
     txLine.textContent = "交易哈希：" + tx.hash;
     result.append(heading, address, txLine);
-    addLink(result, "查看代币合约 ↗", (config.explorerUrl || "https://bscscan.com") + "/address/" + tokenAddress);\n    result.append(document.createTextNode(" · "));\n    addLink(result, "继续创建流动性池 ↗", "./create-liquidity.html?token=" + encodeURIComponent(tokenAddress));
+    addLink(result, "查看代币合约 ↗", (config.explorerUrl || "https://bscscan.com") + "/address/" + tokenAddress);
+    result.append(document.createTextNode(" · "));
+    addLink(result, "继续创建流动性池 ↗", "./create-liquidity.html?token=" + encodeURIComponent(tokenAddress));
     result.append(document.createTextNode(" · "));
     addLink(result, "查看创建交易 ↗", (config.explorerUrl || "https://bscscan.com") + "/tx/" + tx.hash);
     result.hidden = false;
