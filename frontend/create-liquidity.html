@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10131b">
+  <title>DexLaunchpad · 创建 V4 流动性池</title>
+  <link rel="stylesheet" href="./create-token.css">
+  <script src="./config.js"></script>
+  <script type="module" src="./create-liquidity.js?v=1"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./index.html"><span class="brand-mark">D</span> DexLaunchpad</a>
+      <nav><a href="./create-token.html">一键发币</a> <span class="network">Uniswap V4</span></nav>
+    </header>
+    <section class="hero">
+      <p class="eyebrow">UNISWAP V4 LIQUIDITY</p>
+      <h1>创建流动性池</h1>
+      <p class="subtitle">由项目方提供两种代币，LP NFT 直接归项目方钱包。平台不垫资、不托管 LP。</p>
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><h2>池子参数</h2><p>创建前请核对交易对、价格、费率和投入数量。</p></div><span class="step">02 / LIQUIDITY</span></div>
+      <form id="liquidity-form">
+        <label>你的代币合约地址<input id="token-address" placeholder="0x..." required></label>
+        <label>报价代币合约地址<input id="quote-address" placeholder="USDT / WBNB / 自定义 ERC-20" required></label>
+        <div class="field-row">
+          <label>投入你的代币数量<input id="token-amount" inputmode="decimal" placeholder="例如 1000000" required></label>
+          <label>投入报价代币数量<input id="quote-amount" inputmode="decimal" placeholder="例如 1000" required></label>
+        </div>
+        <div class="field-row">
+          <label>LP 手续费<select id="lp-fee"><option value="100">0.01%</option><option value="500">0.05%</option><option value="3000" selected>0.30%</option><option value="10000">1.00%</option></select></label>
+          <label>初始价格（报价币 / 你的代币）<input id="initial-price" inputmode="decimal" placeholder="例如 0.001" required></label>
+        </div>
+        <div class="fee-row"><span>平台交易手续费</span><strong>买入 0.25% / 卖出 0.25%</strong></div>
+        <button class="primary" id="create-pool-button" type="submit" disabled>等待 V4 网络配置</button>
+      </form>
+      <div class="wallet-row"><button class="secondary" id="connect-button" type="button">连接钱包</button><span id="wallet-status">尚未连接钱包</span></div>
+      <div id="status" class="status" role="status" aria-live="polite">当前版本先完成前端和合约验证；未配置正式 Hook 时不会发起交易。</div>
+      <div id="result" class="result" hidden></div>
+    </section>
+    <section class="notice">
+      <strong>当前网络状态</strong>
+      <p id="network-gate">正在检查 V4 配置…</p>
+    </section>
+    <section class="notice">
+      <strong>资金与权限说明</strong>
+      <p>创建池会先授权 ERC-20 给 Permit2，再授权 Permit2 给 Uniswap PositionManager。交易确认前请核对授权额度。LP NFT 将直接铸造给当前钱包。当前页面只支持 ERC-20/ERC-20 交易对，不支持原生 BNB。</p>
+    </section>
+    <footer>DexLaunchpad · BNB Chain</footer>
+  </main>
+</body>
+</html>
