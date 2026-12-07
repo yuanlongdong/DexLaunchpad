@@ -72,6 +72,8 @@ async function connectWallet() {
   provider = new ethers.BrowserProvider(window.ethereum);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
+  window.DEX_LAUNCHPAD_WALLET = { provider, signer, account };
+  window.dispatchEvent(new CustomEvent("dex-wallet-connected", { detail: { account } }));
   $("wallet-status").textContent = "已连接：" + shortAddress(account);
   $("connect-button").textContent = "钱包已连接";
 
