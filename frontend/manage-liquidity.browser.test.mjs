@@ -164,8 +164,37 @@ try {
   await wrongOwnerPage.getByText(/不是该 LP NFT 的所有者/).waitFor();
   assert.equal(await wrongOwnerPage.locator("#collect-button").isDisabled(), true);
   assert.equal(await wrongOwnerPage.locator("#withdraw-button").isDisabled(), true);
+  await wrongOwnerPage.close();
 
-  console.log("LP management browser tests passed: wallet connect, NFT read, fee collection, 50%/100% withdrawal, and owner rejection");
+  const disabledPage = await browser.newPage();
+  await disabledPage.route("https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm", route =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: `
+      export const ethers = {
+        ZeroAddress:"0x0000000000000000000000000000000000000000",
+        isAddress:v=>typeof v==="string" && /^0x[0-9a-fA-F]{40}$/.test(v), getAddress:v=>v,
+        BrowserProvider:class { async getSigner(){return {getAddress:async()=>"0xf5490000000000000000000000000000000090dc"}} }
+      };
+    ` }));
+  await disabledPage.route("**/frontend/config.js", route => route.fulfill({
+    status:200, contentType:"text/javascript",
+    body:`window.DEX_LAUNCHPAD_CONFIG={chainId:97,v4:{chainId:56,enabled:false}};`
+  }));
+  await disabledPage.addInitScript(() => {
+    window.ethereum = {
+      request: async ({ method }) => method === "eth_requestAccounts"
+        ? ["0xf5490000000000000000000000000000000090dc"] : null,
+      on: () => {}
+    };
+  });
+  await disabledPage.goto(base);
+  await disabledPage.getByRole("button", { name: "连接钱包" }).click();
+  await disabledPage.getByText(/已连接：0xf549/).waitFor();
+  assert.equal(await disabledPage.locator("#load-button").isDisabled(), true);
+  assert.equal(await disabledPage.locator("#collect-button").isDisabled(), true);
+  assert.equal(await disabledPage.locator("#withdraw-button").isDisabled(), true);
+  await disabledPage.close();
+
+  console.log("LP management browser tests passed: wallet connect, NFT read, fee collection, 50%/100% withdrawal, owner rejection, and disabled-network gate");
   await wrongOwnerPage.close();
 } finally {
   await browser.close();
