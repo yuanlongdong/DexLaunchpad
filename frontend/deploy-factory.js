@@ -132,12 +132,9 @@ async function collectSources() {
   return sources;
 }
 async function compileFactory() {
-  status("正在加载 Solidity 编译器…", "pending");
-  const solcModule = await import("https://esm.sh/solc@0.8.26");
-  const solc = solcModule.default || solcModule;
-  status("正在从仓库和 OpenZeppelin 获取固定版本源码…", "pending");
+  status("正在获取固定版本的 Solidity 源码…", "pending");
   const sources = await collectSources();
-  status(`已获取 ${Object.keys(sources).length} 个 Solidity 源文件，正在浏览器编译…`, "pending");
+  status(`已获取 ${Object.keys(sources).length} 个 Solidity 源文件，正在启动后台编译线程…`, "pending");
   const input = {
     language: "Solidity",
     sources,
@@ -147,12 +144,33 @@ async function compileFactory() {
       outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } }
     }
   };
-  const output = JSON.parse(solc.compile(JSON.stringify(input)));
-  const errors = (output.errors || []).filter(item => item.severity === "error");
-  if (errors.length) throw new Error(errors.map(item => item.formattedMessage).join("\n"));
-  const artifact = output.contracts?.["src/factory/TokenFactory.sol"]?.TokenFactory;
-  if (!artifact?.evm?.bytecode?.object) throw new Error("编译完成，但没有生成 TokenFactory 部署字节码");
-  return artifact;
+  return await new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./deploy-compiler-worker.js", import.meta.url), { type: "module" });
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      callback(value);
+    };
+    worker.onmessage = (event) => {
+      const message = event.data || {};
+      if (message.type === "status") {
+        status(message.message, "pending");
+      } else if (message.type === "success") {
+        finish(resolve, message.artifact);
+      } else if (message.type === "error") {
+        finish(reject, new Error(message.error || "后台编译失败"));
+      }
+    };
+    worker.onerror = (event) => {
+      finish(reject, new Error("Solidity 后台编译线程启动失败：" + (event.message || "未知 Worker 错误")));
+    };
+    worker.onmessageerror = () => {
+      finish(reject, new Error("无法读取后台编译线程的返回结果"));
+    };
+    worker.postMessage(input);
+  });
 }
 
 async function deployFactory() {
