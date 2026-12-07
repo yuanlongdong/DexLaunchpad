@@ -15,7 +15,7 @@ import {IPositionDescriptor} from "@uniswap/v4-periphery/src/interfaces/IPositio
 import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
 import {IWETH9} from "@uniswap/v4-periphery/src/interfaces/external/IWETH9.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
-import {Permit2} from "permit2/src/Permit2.sol";
+import {MockPermit2} from "./mocks/MockPermit2.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 
 contract TestPositionDescriptor is IPositionDescriptor {
@@ -34,7 +34,7 @@ contract DexLaunchpadPositionManagerTest is Test {
     uint256 internal constant LIQUIDITY = 1e18;
 
     PoolManager internal poolManager;
-    Permit2 internal permit2;
+    MockPermit2 internal permit2;
     PositionManager internal positionManager;
     TestERC20 internal tokenA;
     TestERC20 internal tokenB;
@@ -43,7 +43,7 @@ contract DexLaunchpadPositionManagerTest is Test {
 
     function setUp() public {
         poolManager = new PoolManager(address(this));
-        permit2 = new Permit2();
+        permit2 = new MockPermit2();
         positionManager = new PositionManager(
             IPoolManager(address(poolManager)),
             IAllowanceTransfer(address(permit2)),
