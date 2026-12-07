@@ -81,7 +81,8 @@ testnet factory address in the mainnet configuration.
 The repository deploys the static frontend from `frontend/` to GitHub Pages
 through `.github/workflows/pages.yml` whenever frontend files change on
 `main`. The workflow creates `index.html` from the token creation page and
-publishes both the token creation and factory deployment pages.
+publishes the token creation, V4 liquidity, and factory deployment pages.
+It validates frontend JavaScript and V4 integer-math tests before deployment.
 
 Expected project-site URL:
 `https://yuanlongdong.github.io/DexLaunchpad/`
