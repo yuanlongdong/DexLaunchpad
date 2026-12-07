@@ -4,7 +4,7 @@ pragma solidity ^0.8.26;
 import {Test} from "forge-std/Test.sol";
 import {PoolManager} from "@uniswap/v4-core/src/PoolManager.sol";
 import {TestERC20} from "@uniswap/v4-core/src/test/TestERC20.sol";
-import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
+import {Currency, CurrencyLibrary} from "@uniswap/v4-core/src/types/Currency.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
@@ -29,6 +29,7 @@ contract TestPositionDescriptor is IPositionDescriptor {
 
 /// @notice The creator must own the Position NFT; platform contracts must not custody LP tokens.
 contract DexLaunchpadPositionManagerTest is Test {
+    using CurrencyLibrary for Currency;
     address internal constant TREASURY = address(0xBEEF);
     uint256 internal constant SUPPLY = 1e27;
     uint256 internal constant LIQUIDITY = 1e18;
