@@ -30,6 +30,12 @@ jobs:
       - name: Install pinned Uniswap v4 core
         run: forge install Uniswap/v4-core@bea7f6d1c11cd5dc4f0d5151ffa37a1c239feee6 --no-commit
 
+      - name: Install pinned Uniswap v4 periphery
+        run: forge install Uniswap/v4-periphery@c6e4754dab11bd38c6f08ac51c3c868569e93d64 --no-commit
+
+      - name: Install pinned Permit2
+        run: forge install Uniswap/permit2@cc56ad0f3439c502c246fc5cfcc3db92bb8b7219 --no-commit
+
       - name: Build
         run: forge build
 
