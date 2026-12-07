@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
   Q96, sqrtBigInt, sqrtRatioAtTick, fullRangeTicks,
   liquidityForAmounts, sqrtPriceX96FromRatio, parseDecimalUnits
-} from "./v4-math.js";
+} from "./v4-math.mjs";
 
 assert.equal(sqrtRatioAtTick(0), Q96);
 assert.equal(sqrtRatioAtTick(-887272), 4295128739n);
