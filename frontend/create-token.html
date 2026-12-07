@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10131b">
+  <title>DexLaunchpad · 一键发币</title>
+  <link rel="stylesheet" href="./create-token.css">
+  <script src="./config.js"></script>
+  <script type="module" src="./create-token.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./create-token.html"><span class="brand-mark">D</span> DexLaunchpad</a>
+      <span class="network">BNB Smart Chain</span>
+    </header>
+
+    <section class="hero">
+      <p class="eyebrow">TOKEN LAUNCHPAD</p>
+      <h1>创建你的代币</h1>
+      <p class="subtitle">填写基础信息，连接钱包，一笔交易部署固定总量的 BEP-20 代币。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading">
+        <div><h2>代币信息</h2><p>代币部署后，总量固定，不支持增发。</p></div>
+        <span class="step">01 / CREATE</span>
+      </div>
+
+      <form id="create-form">
+        <label>代币名称<input id="token-name" maxlength="64" placeholder="例如：My Token" required></label>
+        <label>代币符号<input id="token-symbol" maxlength="16" placeholder="例如：MTK" required></label>
+        <div class="field-row">
+          <label>发行总量<input id="token-supply" inputmode="numeric" type="number" min="1" step="1" value="100000000" required></label>
+          <label>小数位数<select id="token-decimals"><option>18</option><option>9</option><option>6</option><option>0</option></select></label>
+        </div>
+        <div class="fee-row"><span>平台创建服务费</span><strong id="creation-fee">连接合约后读取</strong></div>
+        <button class="primary" id="create-button" type="submit" disabled>连接钱包后创建代币</button>
+      </form>
+      <div class="wallet-row">
+        <button class="secondary" id="connect-button" type="button">连接钱包</button>
+        <span id="wallet-status">尚未连接钱包</span>
+      </div>
+      <div id="status" class="status" role="status" aria-live="polite">请连接钱包开始创建。</div>
+      <div id="result" class="result" hidden></div>
+    </section>
+
+    <section class="notice">
+      <strong>请注意</strong>
+      <p>本基础版只负责部署代币并收取创建服务费，不创建 Uniswap V4 池，也不添加流动性。请在确认名称、符号、总量和服务费后再签名。</p>
+    </section>
+    <footer>DexLaunchpad · BNB Chain</footer>
+  </main>
+</body>
+</html>
