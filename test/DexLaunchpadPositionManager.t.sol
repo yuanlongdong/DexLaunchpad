@@ -210,8 +210,8 @@ contract DexLaunchpadPositionManagerTest is Test {
 
         uint256 inputBeforeCollect = inputCurrency.balanceOf(address(this));
         uint256 reverseInputBeforeCollect = reverseInputCurrency.balanceOf(address(this));
-        uint256 outputBeforeCollect = outputCurrency.balanceOf(address(this));
-        uint256 reverseOutputBeforeCollect = reverseOutputCurrency.balanceOf(address(this));
+        uint256 treasury0BeforeCollect = key.currency0.balanceOf(TREASURY);
+        uint256 treasury1BeforeCollect = key.currency1.balanceOf(TREASURY);
 
         bytes memory collectActions = abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR));
         bytes[] memory collectParams = new bytes[](2);
@@ -224,13 +224,20 @@ contract DexLaunchpadPositionManagerTest is Test {
         uint256 inputFeesCollected = inputCurrency.balanceOf(address(this)) - inputBeforeCollect;
         uint256 reverseInputFeesCollected =
             reverseInputCurrency.balanceOf(address(this)) - reverseInputBeforeCollect;
-        uint256 outputFeesCollected = outputCurrency.balanceOf(address(this)) - outputBeforeCollect;
-        uint256 reverseOutputFeesCollected =
-            reverseOutputCurrency.balanceOf(address(this)) - reverseOutputBeforeCollect;
         assertGt(inputFeesCollected, 0, "zeroForOne LP fee must accrue in currency0 input");
         assertGt(reverseInputFeesCollected, 0, "oneForZero LP fee must accrue in currency1 input");
-        assertEq(outputFeesCollected, 0, "zeroForOne Hook fee must not be misreported as LP fees");
-        assertEq(reverseOutputFeesCollected, 0, "oneForZero Hook fee must not be misreported as LP fees");
+        // Each currency is an input in one direction and an output in the other.
+        // Therefore both currencies can legitimately contain LP fees after both swaps.
+        assertEq(
+            key.currency0.balanceOf(TREASURY),
+            treasury0BeforeCollect,
+            "LP fee collection must not change treasury currency0 platform fees"
+        );
+        assertEq(
+            key.currency1.balanceOf(TREASURY),
+            treasury1BeforeCollect,
+            "LP fee collection must not change treasury currency1 platform fees"
+        );
         assertEq(
             positionManager.getPositionLiquidity(1),
             liquidityBefore,
