@@ -159,8 +159,12 @@ contract DexLaunchpadPositionManagerTest is Test {
 
         uint128 liquidityBefore = positionManager.getPositionLiquidity(1);
 
-        // Execute a real swap so the LP position accrues pool swap fees.
-        swapRouter.swap(
+        // Execute a real exact-input swap. The Hook fee is taken from output currency,
+        // while the pool's LP swap fee accrues separately in the input currency.
+        Currency inputCurrency = key.currency0;
+        Currency outputCurrency = key.currency1;
+        uint256 treasuryOutputBefore = outputCurrency.balanceOf(TREASURY);
+        BalanceDelta swapDelta = swapRouter.swap(
             key,
             SwapParams({
                 zeroForOne: true,
@@ -170,8 +174,17 @@ contract DexLaunchpadPositionManagerTest is Test {
             PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
             ""
         );
-        uint256 tokenABeforeCollect = tokenA.balanceOf(address(this));
-        uint256 tokenBBeforeCollect = tokenB.balanceOf(address(this));
+        uint256 platformFee = outputCurrency.balanceOf(TREASURY) - treasuryOutputBefore;
+        uint256 netOutput = uint256(uint128(swapDelta.amount1()));
+        assertGt(platformFee, 0, "treasury must receive the Hook platform fee");
+        assertEq(
+            platformFee,
+            ((netOutput + platformFee) * 25) / 10_000,
+            "platform fee must equal 25 bps of gross swap output"
+        );
+
+        uint256 inputBeforeCollect = inputCurrency.balanceOf(address(this));
+        uint256 outputBeforeCollect = outputCurrency.balanceOf(address(this));
 
         bytes memory collectActions = abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR));
         bytes[] memory collectParams = new bytes[](2);
@@ -181,10 +194,14 @@ contract DexLaunchpadPositionManagerTest is Test {
 
         assertEq(positionManager.getPositionLiquidity(1), liquidityBefore, "zero-liquidity decrease must not reduce LP");
         assertEq(IERC721(address(positionManager)).ownerOf(1), address(this), "creator retains LP NFT");
-        assertGt(
-            tokenA.balanceOf(address(this)) + tokenB.balanceOf(address(this)),
-            tokenABeforeCollect + tokenBBeforeCollect,
-            "collect operation must transfer accrued LP swap fees to creator"
+        uint256 inputFeesCollected = inputCurrency.balanceOf(address(this)) - inputBeforeCollect;
+        uint256 outputFeesCollected = outputCurrency.balanceOf(address(this)) - outputBeforeCollect;
+        assertGt(inputFeesCollected, 0, "LP swap fees must be collected in swap input currency");
+        assertEq(outputFeesCollected, 0, "Hook output fee must not be misreported as LP fees");
+        assertEq(
+            positionManager.getPositionLiquidity(1),
+            liquidityBefore,
+            "fee collection must preserve all LP liquidity"
         );
         assertEq(tokenA.balanceOf(address(positionManager)), 0, "PositionManager must not custody token A");
         assertEq(tokenB.balanceOf(address(positionManager)), 0, "PositionManager must not custody token B");
