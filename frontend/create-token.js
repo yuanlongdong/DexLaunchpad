@@ -74,6 +74,8 @@ async function connectWallet() {
   account = ethers.getAddress(await signer.getAddress());
   window.DEX_LAUNCHPAD_WALLET = { provider, signer, account };
   window.dispatchEvent(new CustomEvent("dex-wallet-connected", { detail: { account } }));
+  // Direct callback avoids relying solely on event timing between ES modules.
+  window.DEX_LAUNCHPAD_SYNC_WALLET?.();
   $("wallet-status").textContent = "已连接：" + shortAddress(account);
   $("connect-button").textContent = "钱包已连接";
 
