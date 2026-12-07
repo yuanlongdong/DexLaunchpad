@@ -20,7 +20,7 @@ The wallet connection, BSC chain switching, ethers v6 BrowserProvider/Contract f
 ### Contracts
 
 - `src/token/LaunchToken.sol`: fixed supply, configurable decimals (0–18), minted once to the creator. No mint authority, transfer tax, blacklist or pause switch.
-- `src/factory/TokenFactory.sol`: validates metadata and supply, deploys LaunchToken, records it and forwards the exact creation fee to Treasury.
+- `src/factory/TokenFactory.sol`: validates metadata and supply, deploys LaunchToken, records it and forwards the exact creation fee to Treasury. V2 adds a caller-supplied `maxFee` guard and `FACTORY_VERSION()`; the frontend refuses to submit transactions to an older factory.
 - Treasury is an externally supplied payable address. Use a multisig in production.
 
 ### Frontend
@@ -107,7 +107,7 @@ forge script script/DeployTokenFactory.s.sol:DeployTokenFactory \
   --rpc-url "$BSC_RPC_URL" --broadcast
 ```
 
-Copy the deployed TokenFactory address into `frontend/config.js` as `factoryAddress`, then publish the `frontend/` directory. The deployment flow is CLI-only; the repository does not provide an in-browser factory deployment page.
+Copy the deployed TokenFactory address into `frontend/config.js` as `factoryAddress`, then publish the `frontend/` directory. The deployment flow is CLI-only; the repository does not provide an in-browser factory deployment page. **Important:** V2 changes the `createToken` ABI. Deploy a new V2 factory and update `frontend/config.js` before publishing/using this frontend; the existing V1 factory address is not compatible.
 
 ### Scope limitation
 
