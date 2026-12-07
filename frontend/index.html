@@ -13,6 +13,18 @@
   <script src="./config.js"></script>
 </head>
 <body>
+  <aside class="app-sidebar" aria-label="快捷工具栏">
+    <a class="sidebar-brand" href="./index.html" aria-label="DexLaunchpad 首页">D</a>
+    <span class="sidebar-caption">WORKSPACE</span>
+    <a class="sidebar-link is-active" href="./index.html" aria-label="首页"><span>⌂</span><small>首页</small></a>
+    <a class="sidebar-link" href="./create-token.html" aria-label="创建代币"><span>◈</span><small>发币</small></a>
+    <a class="sidebar-link" href="./create-liquidity.html" aria-label="创建流动性池"><span>⌁</span><small>建池</small></a>
+    <a class="sidebar-link" href="./manage-liquidity.html" aria-label="LP 管理"><span>◉</span><small>LP 管理</small></a>
+    <span class="sidebar-spacer"></span>
+    <a class="sidebar-link" href="#guide" aria-label="帮助中心"><span>?</span><small>帮助</small></a>
+    <a class="sidebar-link sidebar-theme" href="#tools" id="sidebar-theme-toggle" aria-label="切换主题"><span id="sidebar-theme-icon">☼</span><small>主题</small></a>
+  </aside>
+
   <div class="announcement">
     <span class="announcement-dot"></span>
     <span>为 BNB Chain 创作者打造的代币启动工具</span>
@@ -32,7 +44,7 @@
         <a href="#growth">项目运营</a>
         <a href="#guide">帮助中心</a>
       </nav>
-      <a class="nav-cta" href="./create-token.html">连接钱包 <span aria-hidden="true">↗</span></a>
+      <div class="nav-actions"><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换到浅色主题"><span id="theme-icon">☼</span><span id="theme-label">深色</span></button><a class="nav-cta" href="./create-token.html">连接钱包 <span aria-hidden="true">↗</span></a></div>
     </div>
     <nav class="mobile-nav container" aria-label="移动端主导航">
       <a href="#launch">项目启动</a>
@@ -214,5 +226,28 @@
     </div>
     <div class="container footer-bottom"><span>© 2026 DexLaunchpad. Built for BNB Chain.</span><span>请在签名前核对网络、地址与交易费用。</span></div>
   </footer>
+  <script>
+    (() => {
+      const key = "dexlaunchpad-theme";
+      const root = document.documentElement;
+      const saved = localStorage.getItem(key);
+      const systemLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+      let theme = saved || (systemLight ? "light" : "dark");
+      const apply = () => {
+        root.dataset.theme = theme;
+        const light = theme === "light";
+        const label = light ? "浅色" : "深色";
+        const icon = light ? "☾" : "☼";
+        document.getElementById("theme-label").textContent = label;
+        document.getElementById("theme-icon").textContent = icon;
+        document.getElementById("sidebar-theme-icon").textContent = icon;
+        document.getElementById("theme-toggle").setAttribute("aria-label", light ? "切换到深色主题" : "切换到浅色主题");
+      };
+      const toggle = event => { event.preventDefault(); theme = theme === "dark" ? "light" : "dark"; localStorage.setItem(key, theme); apply(); };
+      document.getElementById("theme-toggle").addEventListener("click", toggle);
+      document.getElementById("sidebar-theme-toggle").addEventListener("click", toggle);
+      apply();
+    })();
+  </script>
 </body>
 </html>
