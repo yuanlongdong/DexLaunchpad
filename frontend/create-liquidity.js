@@ -73,6 +73,7 @@ async function connect() {
   provider = new ethers.BrowserProvider(window.ethereum);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
+  if (account.toLowerCase() !== EXPECTED_WALLET.toLowerCase()) throw new Error("当前钱包不是母狗币部署钱包，请在 OKX 切换到 " + EXPECTED_WALLET);
   $("wallet-status").textContent = "已连接：" + shortAddress(account);
   $("connect-button").textContent = "钱包已连接";
   updateGate();
