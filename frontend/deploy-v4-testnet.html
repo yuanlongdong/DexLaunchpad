@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DexLaunchpad · BSC 测试网 V4 部署</title>
+<link rel="stylesheet" href="./deploy-v4-testnet.css">
+</head>
+<body>
+<main class="wrap">
+<header><a href="./index.html">← 返回 DexLaunchpad</a><span class="tag">仅 BSC Testnet · Chain ID 97</span></header>
+<h1>部署 V4 测试环境</h1>
+<p class="lead">通过 MetaMask 逐笔签名部署 V4 核心合约与平台 Hook。无需私钥、无需命令行。每笔交易都会产生测试网 Gas 费用。</p>
+<section class="panel">
+<label>V4 Owner（管理 PoolManager）<input id="owner" placeholder="0x..."></label>
+<label>Treasury（接收平台手续费）<input id="treasury" placeholder="0x..."></label>
+<div class="wallet"><span>钱包：<b id="wallet">未连接</b></span><button id="connect">连接 MetaMask</button></div>
+<button id="deploy" class="primary" disabled>开始部署 V4 测试环境</button>
+<p id="status" role="status">请连接钱包，并填写 Owner 与 Treasury。</p>
+</section>
+<section class="panel"><h2>部署步骤</h2><ol id="steps"><li>连接钱包并检查 BSC 测试网</li><li>检查测试网 Permit2</li><li>部署 PoolManager、StateView、PositionDescriptor、PositionManager</li><li>部署 CREATE2 Helper 与权限位正确的 DexLaunchpadHook</li><li>链上核验地址、权限和关联关系</li></ol></section>
+<section class="panel" id="result" hidden><h2>部署结果</h2><div id="addresses"></div><h3>待人工复核的配置片段</h3><pre id="config"></pre><button id="copy">复制配置片段</button><p class="warning">此页面不会自动启用主站 V4。必须先完成建池、买卖、手续费与 LP 提取测试。</p></section>
+</main>
+<script type="module" src="./deploy-v4-testnet.js"></script>
+</body></html>
