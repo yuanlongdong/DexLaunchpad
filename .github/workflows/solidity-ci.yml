@@ -64,6 +64,21 @@ jobs:
           echo "creationFeeWei=$FEE"
           echo "treasury=$TREASURY"
 
+      - name: Inspect BSC testnet V4 prerequisites (read-only)
+        id: v4-preflight
+        run: |
+          RPC="https://bsc-testnet-dataseed.bnbchain.org"
+          test "$(cast chain-id --rpc-url "$RPC")" = "97"
+          PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3"
+          PERMIT2_CODE=$(cast code "$PERMIT2" --rpc-url "$RPC")
+          if [ "$PERMIT2_CODE" = "0x" ]; then
+            echo "permit2_available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Canonical Permit2 has no bytecode on BSC Testnet. V4 PositionManager deployment is blocked until Permit2 is deployed."
+          else
+            echo "permit2_available=true" >> "$GITHUB_OUTPUT"
+            echo "BSC Testnet Permit2 bytecode verified at $PERMIT2"
+          fi
+
       - name: BSC mainnet V4 fork integration (optional)
         if: ${{ env.BSC_MAINNET_RPC_URL != '' }}
         run: forge test --match-contract BscMainnetV4ForkTest --fork-url "$BSC_MAINNET_RPC_URL" -vvv
