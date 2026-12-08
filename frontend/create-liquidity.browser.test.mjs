@@ -25,100 +25,94 @@ const server = http.createServer(async (req, res) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const address = server.address();
 const browser = await chromium.launch({headless:true});
-const account = "0xf5490000000000000000000000000000000090dc";
-const poolManager = "0x2222222222222222222222222222222222222222";
-const positionManager = "0x5555555555555555555555555555555555555555";
-const stateView = "0x6666666666666666666666666666666666666666";
-const permit2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
-const hookValid = "0x7777777777777777777777777777777777770044";
+const expectedWallet = "0xe25e5848139d32c386ded3a99cbbe81606c4fd35";
+const wrongWallet = "0xf5490000000000000000000000000000000090dc";
+const tokenAddress = "0xe188F5ed98436003bDF3710437aAc805352FE4D5";
+const routerAddress = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
+const factoryAddress = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
+const wbnbAddress = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
+const pairAddress = "0x9999999999999999999999999999999999999999";
 
-function mockEthers(scenario) {
+function mockEthers() {
   return `
-    const account = "${account}";
-    const pm = "${positionManager}";
-    const manager = "${poolManager}";
-    const hookAddress = "${hookValid}";
-    export const ethers = {
-      ZeroAddress:"0x0000000000000000000000000000000000000000",
-      MaxUint256:(1n<<256n)-1n,
+    const state={added:false,chainId:56n};
+    const token="${tokenAddress}",router="${routerAddress}",factory="${factoryAddress}",wbnb="${wbnbAddress}",pair="${pairAddress}";
+    const zero="0x0000000000000000000000000000000000000000";
+    const amount=100000n*10n**18n;
+    const bnb=3327000000000000n;
+    export const ethers={
+      ZeroAddress:zero,
       isAddress:v=>typeof v==="string" && /^0x[0-9a-fA-F]{40}$/.test(v),
       getAddress:v=>v,
-      parseUnits:(v,d)=>BigInt(v.split(".")[0])*(10n**BigInt(d)),
-      AbiCoder:{defaultAbiCoder:()=>({encode:()=> "0x1234"})},
-      keccak256:()=> "0x" + "88".repeat(32),
-      BrowserProvider:class {
-        async getSigner(){return {getAddress:async()=>account};}
-        async getNetwork(){return {chainId:${scenario === "wrong-chain" ? "97n" : "56n"}};}
-        async getCode(address){return ${scenario === "missing-hook-code" ? "true" : "false"} && address.toLowerCase()===hookAddress.toLowerCase()?"0x":"0x6001";}
+      parseUnits:(v,d)=>{const [a,b=""]=String(v).split(".");return BigInt(a)*10n**BigInt(d)+BigInt((b+"0".repeat(d)).slice(0,d)||"0");},
+      parseEther:v=>BigInt(Math.floor(Number(v)*1e9))*1000000000n,
+      formatEther:v=>(Number(v)/1e18).toString(),
+      formatUnits:(v,d)=>(Number(v)/10**d).toString(),
+      BrowserProvider:class{
+        async getSigner(){return {getAddress:async()=>window.__wallet};}
+        async getNetwork(){return {chainId:state.chainId};}
+        async getCode(){return "0x6001";}
+        async getBalance(){return 1000000000000000000n;}
+        async getFeeData(){return {gasPrice:1000000000n,maxFeePerGas:null};}
       },
-      Contract:class {
-        constructor(address){this.address=address;}
-        async poolManager(){
-          if(${scenario === "pm-binding-mismatch" ? "true" : "false"} && this.address.toLowerCase()===pm.toLowerCase())
-            return "0x9999999999999999999999999999999999999999";
-          if(${scenario === "hook-binding-mismatch" ? "true" : "false"} && this.address.toLowerCase()===hookAddress.toLowerCase())
-            return "0x9999999999999999999999999999999999999999";
-          return manager;
+      Contract:class{
+        constructor(address){this.address=address.toLowerCase();
+          if(this.address===token.toLowerCase()){
+            this.name=async()=>"母狗";this.symbol=async()=>"母狗";this.decimals=async()=>18n;
+            this.totalSupply=async()=>2400000n*10n**18n;this.balanceOf=async()=>amount;
+            this.allowance=async()=>amount;
+          } else if(this.address===router.toLowerCase()){
+            this.factory=async()=>factory;this.WETH=async()=>wbnb;
+            const add=async()=>{state.added=true;return {hash:"0x"+"ab".repeat(32),wait:async()=>({status:1})};};
+            add.estimateGas=async()=>300000n;this.addLiquidityETH=add;
+          } else if(this.address===factory.toLowerCase()){
+            this.getPair=async()=>state.added?pair:zero;
+          } else if(this.address===pair.toLowerCase()){
+            this.token0=async()=>token;this.token1=async()=>wbnb;
+            this.getReserves=async()=>[amount,bnb,0];
+            this.balanceOf=async()=>state.added?123456n:0n;
+          }
         }
-      },
-      Interface:class {}
+      }
     };
   `;
 }
-async function configure(page, scenario, enabled=true, hook=hookValid) {
+async function configure(page, wallet=expectedWallet) {
   await page.route("https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm", route =>
-    route.fulfill({status:200,contentType:"text/javascript",body:mockEthers(scenario)}));
-  await page.route("**/frontend/config.js", route => route.fulfill({
-    status:200,contentType:"text/javascript",
-    body:`window.DEX_LAUNCHPAD_CONFIG={chainId:56,chainName:"BSC Mainnet",explorerUrl:"https://bscscan.com",
-      v4:{chainId:56,enabled:${enabled},poolManager:"${poolManager}",positionManager:"${positionManager}",
-      stateView:"${stateView}",permit2:"${permit2}",hookAddress:"${hook}"}};`
-  }));
-  await page.addInitScript((walletAccount) => {
+    route.fulfill({status:200,contentType:"text/javascript",body:mockEthers()}));
+  await page.addInitScript((wallet) => {
+    window.__wallet=wallet;
     window.ethereum={
-      request:async({method})=>method==="eth_requestAccounts"?[walletAccount]:null,
+      request:async({method})=>method==="eth_requestAccounts"?[wallet]:null,
       on:()=>{}
     };
-  },account);
+  },wallet);
 }
-const base = `http://127.0.0.1:${address.port}/frontend/create-liquidity.html`;
+const base="http://127.0.0.1:"+address.port+"/frontend/create-liquidity.html";
 try {
-  const disabled=await browser.newPage();
-  await configure(disabled,"ok",false,"");
-  await disabled.goto(base);
-  await disabled.getByRole("button",{name:"连接钱包"}).click();
-  assert.equal(await disabled.locator("#create-pool-button").isDisabled(),true,
-    "V4 disabled config must keep pool creation unavailable");
-  await disabled.close();
+  const wrong=await browser.newPage();
+  await configure(wrong,wrongWallet);
+  await wrong.goto(base);
+  await wrong.getByRole("button",{name:"连接 OKX 钱包"}).click();
+  await wrong.waitForFunction(()=>document.querySelector("#status")?.dataset.kind==="error");
+  assert.match(await wrong.locator("#status").textContent(),/不是母狗币部署钱包/);
+  await wrong.close();
 
-  for (const scenario of ["wrong-chain","invalid-hook-flags","missing-hook-code","pm-binding-mismatch","hook-binding-mismatch"]) {
-    const page=await browser.newPage();
-    const hook=scenario==="invalid-hook-flags"
-      ?"0x7777777777777777777777777777777777770045":hookValid;
-    await configure(page,scenario,true,hook);
-    await page.goto(base);
-    await page.getByRole("button",{name:"连接钱包"}).click();
-    assert.equal(await page.locator("#create-pool-button").isDisabled(),false);
-    await page.locator("#token-address").fill("0x3333333333333333333333333333333333333333");
-    await page.locator("#quote-address").fill("0x4444444444444444444444444444444444444444");
-    await page.locator("#token-amount").fill("100");
-    await page.locator("#quote-amount").fill("10");
-    await page.locator("#initial-price").fill("0.1");
-    await page.locator("#create-pool-button").click();
-    const expected={
-      "wrong-chain":/必须连接 BNB Smart Chain 主网/,
-      "invalid-hook-flags":/Hook 地址权限位不匹配/,
-      "missing-hook-code":/Hook 地址没有合约代码/,
-      "pm-binding-mismatch":/PositionManager 绑定的 PoolManager 与配置不一致/,
-      "hook-binding-mismatch":/Hook 绑定的 PoolManager 与配置不一致/
-    }[scenario];
-    const status = page.locator("#status");
-    await status.waitFor({state:"visible"});
-    await page.waitForFunction(() => document.querySelector("#status")?.dataset.kind === "error");
-    assert.match(await status.textContent(), expected, `${scenario} should be rejected with the expected safety message`);
-    await page.close();
-  }
-  console.log("Create-liquidity browser safety tests passed: disabled gate, wrong chain, invalid hook flags, missing hook bytecode, and PositionManager/Hook PoolManager binding mismatches");
+  const success=await browser.newPage();
+  await configure(success);
+  await success.goto(base);
+  await success.getByRole("button",{name:"连接 OKX 钱包"}).click();
+  assert.equal(await success.locator("#create-pool-button").isDisabled(),false);
+  await success.locator("#create-pool-button").click();
+  await success.waitForFunction(()=>document.querySelector("#status")?.dataset.kind==="success");
+  assert.match(await success.locator("#status").textContent(),/流动性已上链/);
+  assert.match(await success.locator("#result").textContent(),/母狗 \/ WBNB/);
+  assert.match(await success.locator("#result a").getAttribute("href"),/bscscan.com\/tx/);
+  assert.equal(await success.locator("#token-amount").inputValue(),"100000");
+  assert.equal(await success.locator("#quote-amount").inputValue(),"0.003327");
+  await success.close();
+
+  console.log("PancakeSwap V2 liquidity browser tests passed: wallet restriction, fixed liquidity amounts, pair verification, LP balance verification, and transaction link.");
 } finally {
   await browser.close();
   await new Promise(resolve=>server.close(resolve));
