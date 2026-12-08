@@ -14,6 +14,12 @@ let provider;
 let signer;
 let factory;
 let account = "";
+let walletProvider;
+function getWalletProvider() {
+  const candidate = window.okxwallet || window.ethereum;
+  if (!candidate?.request) throw new Error("未检测到 OKX 钱包。请从 OKX App 的 Web3 钱包进入 DApp 浏览器后重试。");
+  return candidate;
+}
 
 function status(message, kind = "") {
   const node = $("status");
@@ -39,13 +45,13 @@ async function ensureBsc() {
   const chainId = Number(config.chainId);
   const target = "0x" + chainId.toString(16);
   const isTestnet = chainId === 97;
-  const current = await window.ethereum.request({ method: "eth_chainId" });
+  const current = await walletProvider.request({ method: "eth_chainId" });
   if (current === target) return;
   try {
-    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: target }] });
+    await walletProvider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: target }] });
   } catch (error) {
     if (error.code !== 4902) throw error;
-    await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
+    await walletProvider.request({ method: "wallet_addEthereumChain", params: [{
       chainId: target,
       chainName: config.chainName || (isTestnet ? "BNB Smart Chain Testnet" : "BNB Smart Chain"),
       nativeCurrency: { name: isTestnet ? "Testnet BNB" : "BNB", symbol: isTestnet ? "tBNB" : "BNB", decimals: 18 },
@@ -53,14 +59,14 @@ async function ensureBsc() {
       blockExplorerUrls: [config.explorerUrl || (isTestnet ? "https://testnet.bscscan.com" : "https://bscscan.com")]
     }] });
   }
-  if (await window.ethereum.request({ method: "eth_chainId" }) !== target) {
+  if (await walletProvider.request({ method: "eth_chainId" }) !== target) {
     throw new Error(`请切换到 ${config.chainName || (isTestnet ? "BSC 测试网" : "BSC 主网")}（Chain ID ${chainId}）`);
   }
 }
 async function connectWallet() {
-  if (!window.ethereum) throw new Error("未检测到钱包，请使用 MetaMask 或兼容钱包打开页面");
-  await window.ethereum.request({ method: "eth_requestAccounts" });
-  provider = new ethers.BrowserProvider(window.ethereum);
+  walletProvider = getWalletProvider();
+  await walletProvider.request({ method: "eth_requestAccounts" });
+  provider = new ethers.BrowserProvider(walletProvider);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
   window.DEX_LAUNCHPAD_WALLET = { provider, signer, account };
@@ -147,7 +153,7 @@ async function createToken(event) {
       );
     }
 
-    status("预估费用已通过，请在钱包中确认创建交易。若服务费在签名前上涨，合约会拒绝超出上限的交易。", "pending");
+    status("预估费用已通过，请在 OKX App 中确认创建交易。若服务费在签名前上涨，合约会拒绝超出上限的交易。", "pending");
     const tx = await signer.sendTransaction({ ...txRequest, gasLimit });
     status("交易已提交，正在等待 BNB Chain 确认…", "pending");
     const receipt = await tx.wait();
@@ -190,10 +196,11 @@ $("connect-button").addEventListener("click", async () => {
   catch (error) { status(error?.shortMessage || error?.message || "钱包连接失败", "error"); }
 });
 $("create-form").addEventListener("submit", createToken);
-if (window.ethereum) {
-  window.ethereum.on?.("accountsChanged", () => window.location.reload());
-  window.ethereum.on?.("chainChanged", () => window.location.reload());
-}
+try {
+  walletProvider = getWalletProvider();
+  walletProvider.on?.("accountsChanged", () => window.location.reload());
+  walletProvider.on?.("chainChanged", () => window.location.reload());
+} catch { /* Wallet may be injected after the DApp page initializes. */ }
 if (!validFactoryConfig()) {
   $("create-button").disabled = true;
   $("create-button").textContent = "等待配置 TokenFactory";
