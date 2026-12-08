@@ -9,6 +9,7 @@ const FACTORY_ABI = [
   "event TokenCreated(address indexed token,address indexed creator,string name,string symbol,uint256 wholeTokenSupply,uint8 decimals)"
 ];
 const UINT256_MAX = (1n << 256n) - 1n;
+const EXPECTED_CREATOR = "0x464f877774dcf08ae03bab059979519fc77d5491";
 const $ = (id) => document.getElementById(id);
 let provider;
 let signer;
@@ -38,8 +39,17 @@ function addLink(parent, label, url) {
   parent.append(link);
 }
 function validFactoryConfig() {
-  return [56, 97].includes(Number(config.chainId)) && ethers.isAddress(config.factoryAddress || "") &&
+  return Number(config.chainId) === 56 && ethers.isAddress(config.factoryAddress || "") &&
     config.factoryAddress !== ethers.ZeroAddress;
+}
+
+async function readCanonicalBnbBalance(address) {
+  // Read native BNB independently of the injected OKX RPC. This avoids a stale or
+  // misconfigured wallet RPC reporting zero while the BSC mainnet account is funded.
+  const rpc = new ethers.JsonRpcProvider(config.rpcUrl || "https://bsc-dataseed.bnbchain.org");
+  const network = await rpc.getNetwork();
+  if (network.chainId !== 56n) throw new Error("余额核验 RPC 不是 BNB Smart Chain 主网（Chain ID 56）");
+  return await rpc.getBalance(address);
 }
 async function ensureBsc() {
   const chainId = Number(config.chainId);
@@ -69,6 +79,12 @@ async function connectWallet() {
   provider = new ethers.BrowserProvider(walletProvider);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
+  if (account.toLowerCase() !== EXPECTED_CREATOR.toLowerCase()) {
+    factory = undefined;
+    $("create-button").disabled = true;
+    status("当前连接地址 " + account + " 不是已确认的 Owner/收币地址 " + EXPECTED_CREATOR + "。请在 OKX 切换到正确钱包，避免代币铸造到错误地址。", "error");
+    return;
+  }
   window.DEX_LAUNCHPAD_WALLET = { provider, signer, account };
   window.dispatchEvent(new CustomEvent("dex-wallet-connected", { detail: { account } }));
   window.DEX_LAUNCHPAD_SYNC_WALLET?.();
@@ -145,7 +161,14 @@ async function createToken(event) {
     const gasPrice = feeData.maxFeePerGas ?? feeData.gasPrice;
     if (gasPrice == null) throw new Error("无法读取当前网络 Gas 价格，请稍后重试");
     const estimatedGasCost = gasLimit * gasPrice;
-    const balance = await provider.getBalance(account);
+    const [walletRpcBalance, balance] = await Promise.all([
+      provider.getBalance(account),
+      readCanonicalBnbBalance(account)
+    ]);
+    $("wallet-status").textContent = "已连接：" + shortAddress(account) + " · BSC 主网余额 " + ethers.formatEther(balance) + " BNB";
+    if (walletRpcBalance !== balance) {
+      status("检测到 OKX 钱包 RPC 与 BSC 主网独立 RPC 的余额读数不一致；费用按 BSC 主网独立 RPC 核验值计算。", "pending");
+    }
     const requiredBalance = maxFee + estimatedGasCost;
     if (balance < requiredBalance) {
       throw new Error(
