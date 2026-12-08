@@ -41,6 +41,10 @@ jobs:
           test -f frontend/manage-liquidity.js
           test -f frontend/v4-math.mjs
           test -f frontend/manage-liquidity-utils.mjs
+          test -f frontend/airdrop.html
+          test -f frontend/airdrop.css
+          test -f frontend/airdrop.js
+          test -f frontend/airdrop-config.js
           test -f frontend/config.js
 
       - name: Check JavaScript syntax
@@ -49,6 +53,8 @@ jobs:
           node --input-type=module --check < frontend/deploy-factory.js
           node --input-type=module --check < frontend/create-liquidity.js
           node --input-type=module --check < frontend/manage-liquidity.js
+          node --input-type=module --check < frontend/airdrop.js
+          node --check frontend/airdrop-config.js
           node --check frontend/config.js
           node frontend/v4-math.test.mjs
           node frontend/manage-liquidity-utils.test.mjs
@@ -86,7 +92,7 @@ jobs:
                   if self.title_open and data.strip():
                       self.has_title = True
 
-          for path in (Path("frontend/index.html"), Path("frontend/create-token.html"), Path("frontend/create-liquidity.html"), Path("frontend/manage-liquidity.html"), Path("frontend/deploy-factory.html")):
+          for path in (Path("frontend/index.html"), Path("frontend/create-token.html"), Path("frontend/create-liquidity.html"), Path("frontend/manage-liquidity.html"), Path("frontend/deploy-factory.html"), Path("frontend/airdrop.html")):
               parser = Page()
               parser.feed(path.read_text(encoding="utf-8"))
               assert parser.has_title, f"{path}: missing title"
