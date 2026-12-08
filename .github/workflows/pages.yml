@@ -38,6 +38,8 @@ jobs:
         run: |
           forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-commit
           forge install foundry-rs/forge-std@v1.9.6 --no-commit
+          forge install Uniswap/v4-core@bea7f6d1c11cd5dc4f0d5151ffa37a1c239feee6 --no-commit
+          forge install Uniswap/v4-periphery@c6e4754dab11bd38c6f08ac51c3c868569e93d64 --no-commit
 
       - name: Build deployment artifacts
         run: |
