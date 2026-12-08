@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#07110f">
-  <title>DexLaunchpad · 部署测试网 V2 工厂</title>
+  <title>DexLaunchpad · BSC 主网部署 V2 工厂</title>
   <link rel="stylesheet" href="./create-token.css">
   <link rel="stylesheet" href="./deploy-factory.css">
   <script src="./config.js"></script>
-  <script type="module" src="./deploy-factory.js?v=testnet-v2-1"></script>
+  <script type="module" src="./deploy-factory.js?v=mainnet-pipu-flow-1"></script>
 </head>
 <body>
   <main class="shell">
@@ -16,40 +16,42 @@
       <a class="brand" href="./index.html"><span class="brand-mark">D</span> DexLaunchpad</a>
       <nav class="topbar-nav">
         <a href="./create-token.html">返回发币</a>
-        <span class="network">BSC TESTNET ONLY</span>
+        <span class="network">BSC MAINNET · 56</span>
         <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换到浅色主题"><span id="theme-icon">☼</span><span id="theme-label">深色</span></button>
       </nav>
     </header>
     <section class="hero">
-      <p class="eyebrow"><span></span> TESTNET INFRASTRUCTURE / V2</p>
-      <h1>升级发币工厂，<em>完成测试网验证。</em></h1>
-      <p class="subtitle">旧工厂保留不动。使用当前 V2 合约部署一个新的 BSC 测试网 TokenFactory，并验证版本、Treasury 和创建费用。</p>
+      <p class="eyebrow"><span></span> MAINNET INFRASTRUCTURE / V2</p>
+      <h1>用钱包部署工厂，<em>不再使用私钥 Secret。</em></h1>
+      <p class="subtitle">沿用 PIPU 的 MetaMask 钱包签名流程：浏览器读取编译产物，钱包签署部署交易，页面等待回执并核验链上状态。</p>
     </section>
     <section class="panel">
       <div class="panel-heading">
-        <div><span class="panel-kicker">TESTNET DEPLOYMENT</span><h2>部署 TokenFactory V2</h2><p>只允许 Chain ID 97，不提供主网部署选项。</p></div>
-        <span class="step">BSC TESTNET</span>
+        <div><span class="panel-kicker">BSC MAINNET DEPLOYMENT</span><h2>部署 TokenFactory V2</h2><p>只允许 Chain ID 56。部署交易由连接的钱包亲自签名。</p></div>
+        <span class="step">MAINNET</span>
       </div>
       <div class="deploy-form">
         <label>部署钱包<button class="secondary" id="connect-button" type="button">连接 MetaMask</button><span id="wallet-status" class="field-hint">尚未连接</span></label>
-        <label>Owner 地址<input id="deploy-owner" placeholder="连接钱包后自动填写"></label>
-        <label>Treasury 地址（必须与 Owner 不同）<input id="deploy-treasury" placeholder="读取旧工厂 Treasury 后自动填写"></label>
-        <label>创建服务费（BNB）<input id="deploy-fee" inputmode="decimal" value="0" placeholder="例如 0.001"></label>
-        <div class="fee-row"><span>部署网络</span><strong>BSC 测试网 · Chain ID 97</strong></div>
-        <button class="primary" id="deploy-button" type="button" disabled>连接钱包后部署 V2 工厂</button>
+        <label>Owner 地址<input id="deploy-owner" value="0x464f877774dcf08ae03bab059979519fc77d5491" readonly></label>
+        <label>Treasury 地址<input id="deploy-treasury" value="0x5f225752674dc8e90460e36a2bfdb3a8c69ea563" readonly></label>
+        <label>创建服务费（BNB）<input id="deploy-fee" inputmode="decimal" value="0" readonly></label>
+        <div class="fee-row"><span>部署网络</span><strong>BSC 主网 · Chain ID 56</strong></div>
+        <div class="fee-row"><span>当前钱包余额</span><strong id="wallet-balance">连接钱包后读取</strong></div>
+        <div class="fee-row"><span>Gas 估算</span><strong id="gas-estimate">等待估算</strong></div>
+        <button class="primary" id="deploy-button" type="button" disabled>连接管理钱包后部署 V2 工厂</button>
       </div>
-      <div id="deploy-status" class="status" role="status" aria-live="polite">请连接 MetaMask。部署交易需要你在钱包中亲自确认。</div>
+      <div id="deploy-status" class="status" role="status" aria-live="polite">请使用 MetaMask 连接管理钱包。页面不会索取私钥或助记词。</div>
       <div id="deploy-result" class="result" hidden></div>
     </section>
     <section class="notice">
-      <span class="notice-icon">!</span><div><strong>部署前请确认</strong>
-      <p>Owner 和 Treasury 必须是两个不同的非零地址。建议 Treasury 使用你控制的独立地址。部署会消耗测试网 tBNB，不会动用主网 BNB。不要把私钥或助记词输入网页。</p></div>
+      <span class="notice-icon">!</span><div><strong>主网交易确认</strong>
+      <p>部署需要真实 BNB 支付 Gas。当前部署地址必须是 Owner 地址；Owner 与 Treasury 已按此前确认的两个地址固定。请在 MetaMask 弹窗核对交易网络和费用后再签名。</p></div>
     </section>
     <section class="notice secondary-notice">
-      <span class="notice-icon">i</span><div><strong>为什么需要重新部署</strong>
-      <p>当前配置的旧工厂不支持 V2 的 maxFee 参数保护。新工厂部署成功后，请把页面给出的新地址发给我，我会更新官网配置并做链上只读验证。</p></div>
+      <span class="notice-icon">i</span><div><strong>部署完成后的步骤</strong>
+      <p>页面会核验 Factory 地址、Owner、Treasury、创建费用和 V2 版本，并生成主网 config.js。之后把 Factory 地址更新到官网，才可通过发币页调用 createToken。创建代币和添加流动性仍是后续独立交易。</p></div>
     </section>
-    <footer><a href="./index.html">DEXLAUNCHPAD</a><span> · TESTNET ONLY</span></footer>
+    <footer><a href="./index.html">DEXLAUNCHPAD</a><span> · BSC MAINNET</span></footer>
   </main>
   <script src="./theme.js"></script>
 </body>
