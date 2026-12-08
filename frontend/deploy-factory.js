@@ -1,19 +1,17 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
 
-const $ = id => document.getElementById(id);
-const TESTNET = {
-  chainId: 97,
-  chainHex: "0x61",
-  name: "BNB Smart Chain Testnet",
-  rpc: "https://bsc-testnet-dataseed.bnbchain.org",
-  explorer: "https://testnet.bscscan.com"
+const MAINNET = {
+  chainId: 56,
+  chainHex: "0x38",
+  name: "BNB Smart Chain",
+  rpc: "https://bsc-dataseed.bnbchain.org",
+  explorer: "https://bscscan.com"
 };
-const LEGACY_ABI = [
-  "function treasury() view returns(address)",
-  "function creationFee() view returns(uint256)"
-];
+const EXPECTED_OWNER = "0x464f877774dcf08ae03bab059979519fc77d5491";
+const DEFAULT_TREASURY = "0x5f225752674dc8e90460e36a2bfdb3a8c69ea563";
 let provider, signer, account;
 
+const $ = id => document.getElementById(id);
 function status(message, kind = "") {
   $("deploy-status").textContent = message;
   $("deploy-status").dataset.kind = kind;
@@ -23,142 +21,164 @@ function validAddress(value, label) {
   if (!ethers.isAddress(value) || value === ethers.ZeroAddress) throw new Error(label + " 地址无效");
   return ethers.getAddress(value);
 }
-async function ensureTestnet() {
-  let chain = await window.ethereum.request({method:"eth_chainId"});
-  if (chain.toLowerCase() !== TESTNET.chainHex) {
+async function ensureMainnet() {
+  let chain = await window.ethereum.request({ method: "eth_chainId" });
+  if (chain.toLowerCase() !== MAINNET.chainHex) {
     try {
-      await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:TESTNET.chainHex}]});
+      await window.ethereum.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: MAINNET.chainHex }]
+      });
     } catch (error) {
       if (error.code !== 4902) throw error;
-      await window.ethereum.request({method:"wallet_addEthereumChain",params:[{
-        chainId:TESTNET.chainHex,
-        chainName:TESTNET.name,
-        nativeCurrency:{name:"Testnet BNB",symbol:"tBNB",decimals:18},
-        rpcUrls:[TESTNET.rpc],
-        blockExplorerUrls:[TESTNET.explorer]
-      }]});
+      await window.ethereum.request({
+        method: "wallet_addEthereumChain",
+        params: [{
+          chainId: MAINNET.chainHex,
+          chainName: MAINNET.name,
+          nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+          rpcUrls: [MAINNET.rpc],
+          blockExplorerUrls: [MAINNET.explorer]
+        }]
+      });
     }
   }
-  chain = await window.ethereum.request({method:"eth_chainId"});
-  if (chain.toLowerCase() !== TESTNET.chainHex) throw new Error("请切换到 BSC 测试网（Chain ID 97）");
+  chain = await window.ethereum.request({ method: "eth_chainId" });
+  if (chain.toLowerCase() !== MAINNET.chainHex) throw new Error("请切换到 BNB Smart Chain 主网（Chain ID 56）");
 }
 async function connectWallet() {
   if (!window.ethereum?.request) throw new Error("请在 MetaMask 或兼容钱包内置浏览器中打开官网");
-  const accounts = await window.ethereum.request({method:"eth_requestAccounts"});
+  const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
   if (!accounts?.length) throw new Error("钱包未授权账户");
-  await ensureTestnet();
+  await ensureMainnet();
   provider = new ethers.BrowserProvider(window.ethereum);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
   $("wallet-status").textContent = "已连接：" + shortAddress(account);
-  // 仅在 Owner 为空时使用当前钱包作为默认值，绝不覆盖用户手动输入。
-  if (!$("deploy-owner").value.trim()) $("deploy-owner").value = account;
+  if (!$("deploy-owner").value.trim()) $("deploy-owner").value = EXPECTED_OWNER;
   $("deploy-button").disabled = false;
-  $("deploy-button").textContent = "部署 BSC 测试网 V2 工厂";
-  await loadLegacyDefaults();
-}
-async function loadLegacyDefaults() {
-  const oldAddress = window.DEX_LAUNCHPAD_CONFIG?.factoryAddress;
-  if (!ethers.isAddress(oldAddress || "")) {
-    status("已连接钱包。请手动填写 Treasury 地址和创建服务费。", "pending");
+  $("deploy-button").textContent = "在 BSC 主网部署 V2 工厂";
+  const balance = await provider.getBalance(account);
+  $("wallet-balance").textContent = ethers.formatEther(balance) + " BNB";
+  if (account.toLowerCase() !== EXPECTED_OWNER.toLowerCase()) {
+    status("钱包已连接，但当前账户不是已确认的 Owner/部署地址。请切换到 " + EXPECTED_OWNER + "。", "error");
+    $("deploy-button").disabled = true;
     return;
   }
-  try {
-    const code = await provider.getCode(oldAddress);
-    if (code === "0x") throw new Error("旧工厂地址在当前测试网没有代码");
-    const oldFactory = new ethers.Contract(oldAddress, LEGACY_ABI, provider);
-    const [treasury, fee] = await Promise.all([oldFactory.treasury(), oldFactory.creationFee()]);
-    $("deploy-treasury").value = ethers.getAddress(treasury);
-    $("deploy-fee").value = ethers.formatEther(fee);
-    status("已读取旧工厂的 Treasury 和创建费用。核对两个地址不同后即可部署 V2。", "success");
-  } catch (error) {
-    status("钱包已连接，但无法读取旧工厂参数：" + (error.shortMessage || error.message) + "。请手动填写 Treasury 和费用。", "pending");
-  }
+  status("已连接 BSC 主网管理钱包。部署交易将由 MetaMask 签名。", "success");
 }
 async function deployFactory() {
   $("deploy-button").disabled = true;
   $("deploy-result").hidden = true;
   try {
     if (!signer) await connectWallet();
-    await ensureTestnet();
+    await ensureMainnet();
     const network = await provider.getNetwork();
-    if (network.chainId !== 97n) throw new Error("安全检查失败：当前不是 BSC 测试网");
+    if (network.chainId !== 56n) throw new Error("安全检查失败：当前不是 BSC 主网");
     const owner = validAddress($("deploy-owner").value.trim(), "Owner");
     const treasury = validAddress($("deploy-treasury").value.trim(), "Treasury");
     if (owner.toLowerCase() === treasury.toLowerCase()) throw new Error("Owner 和 Treasury 必须是不同地址");
-    // Owner 可以是另一个由用户控制的地址；部署钱包只负责支付 Gas 和签名。
+    if (account.toLowerCase() !== owner.toLowerCase()) {
+      throw new Error("当前签名钱包必须与 Owner/部署地址一致：" + owner);
+    }
     const feeText = $("deploy-fee").value.trim();
     if (!/^(?:0|[0-9]+)(?:\.[0-9]{1,18})?$/.test(feeText)) throw new Error("创建服务费格式不正确");
     const fee = ethers.parseEther(feeText);
     if (fee > ethers.parseEther("1")) throw new Error("创建服务费不能超过 1 BNB");
-    const artifactResponse = await fetch("./TokenFactory.json?v=2", {cache:"no-store"});
-    if (!artifactResponse.ok) throw new Error("V2 工厂编译产物尚未发布，请等待 Pages 构建完成后刷新");
+
+    const artifactResponse = await fetch("./TokenFactory.json?v=mainnet-v2-2", { cache: "no-store" });
+    if (!artifactResponse.ok) throw new Error("TokenFactory 编译产物尚未发布，请等待 GitHub Pages 构建完成后刷新");
     const artifact = await artifactResponse.json();
     const bytecode = artifact.bytecode?.object;
     if (!Array.isArray(artifact.abi) || typeof bytecode !== "string" || !bytecode || bytecode === "0x") {
       throw new Error("TokenFactory V2 编译产物缺少 ABI 或字节码");
     }
+    const factoryCode = bytecode.startsWith("0x") ? bytecode : "0x" + bytecode;
+    const factory = new ethers.ContractFactory(artifact.abi, factoryCode, signer);
+    const deployRequest = await factory.getDeployTransaction(owner, treasury, fee);
+    const estimatedGas = await provider.estimateGas({ ...deployRequest, from: account });
+    const feeData = await provider.getFeeData();
+    const gasPrice = feeData.maxFeePerGas ?? feeData.gasPrice;
+    if (!gasPrice) throw new Error("无法读取当前 BSC Gas 价格");
+    const gasLimit = estimatedGas * 120n / 100n;
+    const estimatedCost = gasLimit * gasPrice;
     const balance = await provider.getBalance(account);
-    if (balance === 0n) throw new Error("部署钱包没有 tBNB，无法支付 Gas");
-    status("V2 编译产物已验证。请在 MetaMask 中核对并确认部署交易。", "pending");
-    const factory = new ethers.ContractFactory(artifact.abi, bytecode.startsWith("0x") ? bytecode : "0x" + bytecode, signer);
-    const deployed = await factory.deploy(owner, treasury, fee);
+    if (balance < estimatedCost) {
+      throw new Error("BNB 余额不足：预计至少需要 " + ethers.formatEther(estimatedCost) +
+        " BNB 支付部署 Gas，当前余额 " + ethers.formatEther(balance) + " BNB");
+    }
+    $("gas-estimate").textContent = "预计 Gas：" + estimatedGas.toString() +
+      " · 预估费用（含 20% 缓冲）：" + ethers.formatEther(estimatedCost) + " BNB";
+    status("编译产物、网络、Owner、Treasury 和余额检查通过。请在 MetaMask 中确认主网部署交易。", "pending");
+
+    const deployed = await factory.deploy(owner, treasury, fee, { gasLimit });
     const tx = deployed.deploymentTransaction();
-    status("部署交易已发送：" + tx.hash + "。正在等待确认…", "pending");
+    if (!tx?.hash) throw new Error("钱包未返回部署交易哈希");
+    status("部署交易已提交：" + tx.hash + "。正在等待链上确认…", "pending");
     const receipt = await tx.wait();
     if (!receipt || receipt.status !== 1) throw new Error("部署交易未成功确认");
     await deployed.waitForDeployment();
-    const address = await deployed.getAddress();
+    const address = ethers.getAddress(await deployed.getAddress());
     const live = new ethers.Contract(address, [
+      "function owner() view returns(address)",
       "function FACTORY_VERSION() view returns(uint256)",
       "function creationFee() view returns(uint256)",
       "function treasury() view returns(address)"
     ], provider);
-    const [version, liveFee, liveTreasury, code] = await Promise.all([
-      live.FACTORY_VERSION(), live.creationFee(), live.treasury(), provider.getCode(address)
+    const [liveOwner, version, liveFee, liveTreasury, code] = await Promise.all([
+      live.owner(), live.FACTORY_VERSION(), live.creationFee(), live.treasury(), provider.getCode(address)
     ]);
-    if (version !== 2n || liveFee !== fee || liveTreasury.toLowerCase() !== treasury.toLowerCase() || code === "0x") {
-      throw new Error("部署后链上核验不匹配，请不要更新官网配置");
+    if (code === "0x" ||
+        liveOwner.toLowerCase() !== owner.toLowerCase() ||
+        liveTreasury.toLowerCase() !== treasury.toLowerCase() ||
+        liveFee !== fee || version !== 2n) {
+      throw new Error("部署交易成功，但链上 Owner/Treasury/费用/版本核验不匹配。请勿继续发币。");
     }
     const config = `window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
-  chainId: 97,
-  chainName: "BNB Smart Chain Testnet",
-  rpcUrl: "${TESTNET.rpc}",
-  explorerUrl: "${TESTNET.explorer}",
+  chainId: 56,
+  chainName: "BNB Smart Chain",
+  rpcUrl: "${MAINNET.rpc}",
+  explorerUrl: "${MAINNET.explorer}",
   factoryAddress: "${address}"
 });`;
     const result = $("deploy-result");
     result.replaceChildren();
     const heading = document.createElement("strong");
-    heading.textContent = "TokenFactory V2 部署并核验成功";
+    heading.textContent = "TokenFactory V2 主网部署并核验成功";
     const info = document.createElement("p");
-    info.textContent = "合约地址：" + address;
+    info.textContent = "Factory 合约地址：" + address;
     const txLine = document.createElement("p");
     txLine.textContent = "部署交易：" + tx.hash;
     const verify = document.createElement("p");
-    verify.textContent = "Chain ID 97 · FACTORY_VERSION 2 · 创建费用 " + ethers.formatEther(liveFee) + " BNB · Treasury " + liveTreasury;
-    const link = document.createElement("a");
-    link.href = TESTNET.explorer + "/address/" + address;
-    link.target = "_blank"; link.rel = "noopener noreferrer";
-    link.textContent = "在 BscScan 查看新工厂";
+    verify.textContent = "BSC Chain ID 56 · Owner " + liveOwner +
+      " · Treasury " + liveTreasury + " · 创建服务费 " + ethers.formatEther(liveFee) + " BNB · V2";
+    const addressLink = document.createElement("a");
+    addressLink.href = MAINNET.explorer + "/address/" + address;
+    addressLink.target = "_blank";
+    addressLink.rel = "noopener noreferrer";
+    addressLink.textContent = "在 BscScan 查看 Factory";
     const txLink = document.createElement("a");
-    txLink.href = TESTNET.explorer + "/tx/" + tx.hash;
-    txLink.target = "_blank"; txLink.rel = "noopener noreferrer";
+    txLink.href = MAINNET.explorer + "/tx/" + tx.hash;
+    txLink.target = "_blank";
+    txLink.rel = "noopener noreferrer";
     txLink.textContent = "查看部署交易";
-    const pre = document.createElement("pre"); pre.textContent = config;
+    const pre = document.createElement("pre");
+    pre.textContent = config;
     const copy = document.createElement("button");
-    copy.type = "button"; copy.className = "secondary"; copy.textContent = "复制新配置";
+    copy.type = "button";
+    copy.className = "secondary";
+    copy.textContent = "复制主网配置";
     copy.addEventListener("click", async () => {
       await navigator.clipboard.writeText(config);
       copy.textContent = "已复制";
     });
-    result.append(heading, info, txLine, verify, link, document.createTextNode(" · "), txLink, pre, copy);
+    result.append(heading, info, txLine, verify, addressLink, document.createTextNode(" · "), txLink, pre, copy);
     result.hidden = false;
-    status("部署成功，且已在链上核验 V2 版本。把新工厂地址发给我，我会更新官网配置。", "success");
+    status("Factory 已部署并通过链上核验。下一步将 Factory 地址写入官网配置，再创建代币。", "success");
   } catch (error) {
     status(error?.shortMessage || error?.message || "部署失败", "error");
   } finally {
-    $("deploy-button").disabled = !signer;
+    $("deploy-button").disabled = !signer || account?.toLowerCase() !== EXPECTED_OWNER.toLowerCase();
   }
 }
 $("connect-button").addEventListener("click", async () => {
@@ -170,3 +190,5 @@ if (window.ethereum) {
   window.ethereum.on?.("accountsChanged", () => window.location.reload());
   window.ethereum.on?.("chainChanged", () => window.location.reload());
 }
+$("deploy-owner").value = EXPECTED_OWNER;
+$("deploy-treasury").value = DEFAULT_TREASURY;
