@@ -139,7 +139,7 @@ async function addLiquidity(event) {
       throw new Error("PancakeSwap Router 的 Factory/WBNB 校验失败");
     }
     if (tokenBalance < tokenAmount) {
-      throw new Error("当前钱包代币余额不足：需要 " + tokenAmountText + " 枚，当前 " + ethers.formatUnits(tokenBalance, tokenDecimals));
+      throw new Error("当前钱包 " + name + "（" + symbol + "）余额不足：需要 " + tokenAmountText + " " + symbol + "，当前 " + ethers.formatUnits(tokenBalance, tokenDecimals) + " " + symbol + "。请确认输入的代币合约地址及钱包余额。");
     }
 
     let expectedToken = tokenAmount;
