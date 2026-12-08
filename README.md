@@ -101,6 +101,18 @@ repository **Settings → Pages**, set **Build and deployment → Source** to
 verify that `frontend/config.js` points to the intended network and deployed
 TokenFactory address.
 
+### Batch ERC-20 airdrop
+
+The Project Operations section links to `frontend/airdrop.html`. The page accepts a CSV with `address,amount` columns, validates recipient addresses, duplicate entries, token decimal precision and the sender's token balance, and previews the exact batch before submission. A batch is limited to 200 recipients.
+
+The non-custodial `AirdropDistributor` pulls the exact total from the connected wallet after an exact allowance approval, then distributes all transfers atomically in one transaction. It does not custody funds between transactions and charges no platform service fee in this initial release; users pay BNB network gas for the approval (when needed) and airdrop transactions.
+
+Deploy the distributor on BSC mainnet:
+```bash
+forge script script/DeployAirdropDistributor.s.sol:DeployAirdropDistributor --rpc-url "$BSC_RPC_URL" --broadcast
+```
+Set `DEPLOYER_PRIVATE_KEY` only in your local shell or secure deployment environment; never commit it. Copy the deployed address into `frontend/airdrop-config.js` as `distributorAddress`. The page deliberately disables execution while this address is unset or has no contract code on the selected chain. Verify the deployed distributor source on BscScan before enabling the page.
+
 ### Deploy TokenFactory
 
 Set these variables in your local shell or an untracked `.env` file:
