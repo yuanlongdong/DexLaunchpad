@@ -97,6 +97,8 @@ try {
   await success.locator("#token-address").blur();
   await success.waitForFunction(()=>document.querySelector("#token-metadata")?.textContent.includes("SAMP"));
   assert.equal(await success.locator("#token-display-name").textContent(),"Sample Asset");
+  await success.locator("#token-amount").fill("100000");
+  await success.locator("#quote-amount").fill("0.003327");
   await success.getByRole("button",{name:"连接 OKX 钱包"}).click();
   assert.equal(await success.locator("#create-pool-button").isDisabled(),false);
   await success.locator("#create-pool-button").click();
@@ -114,6 +116,8 @@ try {
   await insufficient.goto(base);
   await insufficient.locator("#token-address").fill(tokenAddress);
   await insufficient.locator("#token-address").blur();
+  await insufficient.locator("#token-amount").fill("100000");
+  await insufficient.locator("#quote-amount").fill("0.003327");
   await insufficient.getByRole("button",{name:"连接 OKX 钱包"}).click();
   await insufficient.locator("#create-pool-button").click();
   await insufficient.waitForFunction(()=>document.querySelector("#status")?.dataset.kind==="error");
