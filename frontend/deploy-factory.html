@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./create-token.css">
   <link rel="stylesheet" href="./deploy-factory.css">
   <script src="./config.js"></script>
-  <script type="module" src="./deploy-factory.js?v=mainnet-pipu-flow-1"></script>
+  <script type="module" src="./deploy-factory.js?v=okx-mobile-wallet-2"></script>
 </head>
 <body>
   <main class="shell">
@@ -23,7 +23,7 @@
     <section class="hero">
       <p class="eyebrow"><span></span> MAINNET INFRASTRUCTURE / V2</p>
       <h1>用钱包部署工厂，<em>不再使用私钥 Secret。</em></h1>
-      <p class="subtitle">沿用 PIPU 的 MetaMask 钱包签名流程：浏览器读取编译产物，钱包签署部署交易，页面等待回执并核验链上状态。</p>
+      <p class="subtitle">沿用 PIPU 的 OKX 钱包 钱包签名流程：浏览器读取编译产物，钱包签署部署交易，页面等待回执并核验链上状态。</p>
     </section>
     <section class="panel">
       <div class="panel-heading">
@@ -31,7 +31,7 @@
         <span class="step">MAINNET</span>
       </div>
       <div class="deploy-form">
-        <label>部署钱包<button class="secondary" id="connect-button" type="button">连接 MetaMask</button><span id="wallet-status" class="field-hint">尚未连接</span></label>
+        <label>部署钱包<button class="secondary" id="connect-button" type="button">连接 OKX 钱包</button><span id="wallet-status" class="field-hint">尚未连接</span></label>
         <label>Owner 地址<input id="deploy-owner" value="0x464f877774dcf08ae03bab059979519fc77d5491" readonly></label>
         <label>Treasury 地址<input id="deploy-treasury" value="0x5f225752674dc8e90460e36a2bfdb3a8c69ea563" readonly></label>
         <label>创建服务费（BNB）<input id="deploy-fee" inputmode="decimal" value="0" readonly></label>
@@ -40,12 +40,12 @@
         <div class="fee-row"><span>Gas 估算</span><strong id="gas-estimate">等待估算</strong></div>
         <button class="primary" id="deploy-button" type="button" disabled>连接管理钱包后部署 V2 工厂</button>
       </div>
-      <div id="deploy-status" class="status" role="status" aria-live="polite">请使用 MetaMask 连接管理钱包。页面不会索取私钥或助记词。</div>
+      <div id="deploy-status" class="status" role="status" aria-live="polite">请使用 OKX 钱包 连接管理钱包。页面不会索取私钥或助记词。</div>
       <div id="deploy-result" class="result" hidden></div>
     </section>
     <section class="notice">
       <span class="notice-icon">!</span><div><strong>主网交易确认</strong>
-      <p>部署需要真实 BNB 支付 Gas。当前部署地址必须是 Owner 地址；Owner 与 Treasury 已按此前确认的两个地址固定。请在 MetaMask 弹窗核对交易网络和费用后再签名。</p></div>
+      <p>部署需要真实 BNB 支付 Gas。当前部署地址必须是 Owner 地址；Owner 与 Treasury 已按此前确认的两个地址固定。请在 OKX 钱包 弹窗核对交易网络和费用后再签名。</p></div>
     </section>
     <section class="notice secondary-notice">
       <span class="notice-icon">i</span><div><strong>部署完成后的步骤</strong>
