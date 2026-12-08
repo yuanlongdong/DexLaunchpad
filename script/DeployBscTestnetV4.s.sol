@@ -51,12 +51,6 @@ contract DeployBscTestnetV4 is Script {
         }
         if (PERMIT2.code.length == 0) revert MissingPermit2(PERMIT2);
 
-        bytes memory hookInitCode = abi.encodePacked(
-            type(DexLaunchpadHook).creationCode,
-            abi.encode(IPoolManager(address(0)), treasury)
-        );
-        // The actual Hook init code hash is calculated after PoolManager deployment.
-
         vm.startBroadcast(privateKey);
 
         PoolManager poolManager = new PoolManager(owner);
