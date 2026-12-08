@@ -1,6 +1,9 @@
 name: Deploy BSC Mainnet TokenFactory
 
 on:
+  push:
+    paths:
+      - ".github/deploy-mainnet-once.trigger"
   workflow_dispatch:
     inputs:
       creation_fee_wei:
