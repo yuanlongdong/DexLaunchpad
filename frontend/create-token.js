@@ -2,7 +2,7 @@ import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
 const $ = (id) => document.getElementById(id);
 const MAINNET_ID = 56n, MAINNET_HEX = "0x38";
 const RPC = "https://bsc-dataseed.bnbchain.org";
-const EXPECTED = "0x464f877774dcf08ae03bab059979519fc77d5491";
+const EXPECTED = "0xe25e5848139d32c386ded3a99cbbe81606c4fd35";
 const UINT256_MAX = (1n << 256n) - 1n;
 let wallet, provider, signer, account, artifact;
 document.querySelector(".network").textContent = "BNB Smart Chain 主网";
