@@ -39,6 +39,7 @@ jobs:
           test -n "$DEPLOYER_PRIVATE_KEY" || { echo "::error::Missing DEPLOYER_PRIVATE_KEY repository secret"; exit 1; }
           test -n "$BSC_MAINNET_RPC_URL" || { echo "::error::Missing BSC_MAINNET_RPC_URL repository secret"; exit 1; }
           python3 - <<'PY'
+          import hashlib
           import os
           import re
           import sys
@@ -61,11 +62,31 @@ jobs:
                   sys.exit(1)
               body = value.to_bytes((value.bit_length() + 7) // 8, "big") if value else b""
               leading_zeroes = len(supplied) - len(supplied.lstrip("1"))
-              key = b"\x00" * leading_zeroes + body
-              key_format = "Base58"
+              decoded = b"\x00" * leading_zeroes + body
+              if len(decoded) == 32:
+                  key = decoded
+                  key_format = "raw Base58"
+              elif len(decoded) in (37, 38):
+                  payload, checksum = decoded[:-4], decoded[-4:]
+                  expected_checksum = hashlib.sha256(hashlib.sha256(payload).digest()).digest()[:4]
+                  if checksum != expected_checksum or payload[0] not in (0x80, 0xEF):
+                      print("::error::DEPLOYER_PRIVATE_KEY is not a valid Bitcoin WIF (checksum/network mismatch)", file=sys.stderr)
+                      sys.exit(1)
+                  if len(payload) == 34 and payload[-1] == 0x01:
+                      key = payload[1:33]
+                      key_format = "compressed Bitcoin WIF"
+                  elif len(payload) == 33:
+                      key = payload[1:33]
+                      key_format = "uncompressed Bitcoin WIF"
+                  else:
+                      print("::error::Unsupported Bitcoin WIF payload", file=sys.stderr)
+                      sys.exit(1)
+              else:
+                  print(f"::error::Base58 key decoded to {len(decoded)} bytes; expected a 32-byte raw key or a valid 37/38-byte WIF", file=sys.stderr)
+                  sys.exit(1)
 
           if len(key) != 32:
-              print(f"::error::DEPLOYER_PRIVATE_KEY decoded from {key_format} to {len(key)} bytes; expected exactly 32 bytes", file=sys.stderr)
+              print("::error::Decoded private key is not exactly 32 bytes", file=sys.stderr)
               sys.exit(1)
 
           scalar = int.from_bytes(key, "big")
