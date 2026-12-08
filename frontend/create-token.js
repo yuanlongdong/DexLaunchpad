@@ -10,6 +10,9 @@ const FACTORY_ABI = [
 ];
 const UINT256_MAX = (1n << 256n) - 1n;
 const EXPECTED_CREATOR = "0x464f877774dcf08ae03bab059979519fc77d5491";
+const BSC_MAINNET_CHAIN_ID = 56;
+const BSC_MAINNET_CHAIN_HEX = "0x38";
+const BSC_MAINNET_RPC_URL = "https://bsc-dataseed.bnbchain.org";
 const $ = (id) => document.getElementById(id);
 let provider;
 let signer;
@@ -46,36 +49,42 @@ function validFactoryConfig() {
 async function readCanonicalBnbBalance(address) {
   // Read native BNB independently of the injected OKX RPC. This avoids a stale or
   // misconfigured wallet RPC reporting zero while the BSC mainnet account is funded.
-  const rpc = new ethers.JsonRpcProvider(config.rpcUrl || "https://bsc-dataseed.bnbchain.org");
+  const rpc = new ethers.JsonRpcProvider(BSC_MAINNET_RPC_URL);
   const network = await rpc.getNetwork();
-  if (network.chainId !== 56n) throw new Error("余额核验 RPC 不是 BNB Smart Chain 主网（Chain ID 56）");
+  if (network.chainId !== BigInt(BSC_MAINNET_CHAIN_ID)) throw new Error("余额核验 RPC 不是 BNB Smart Chain 主网（Chain ID 56）");
   return await rpc.getBalance(address);
 }
 async function ensureBsc() {
-  const chainId = Number(config.chainId);
-  const target = "0x" + chainId.toString(16);
-  const isTestnet = chainId === 97;
   const current = await walletProvider.request({ method: "eth_chainId" });
-  if (current === target) return;
-  try {
-    await walletProvider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: target }] });
-  } catch (error) {
-    if (error.code !== 4902) throw error;
-    await walletProvider.request({ method: "wallet_addEthereumChain", params: [{
-      chainId: target,
-      chainName: config.chainName || (isTestnet ? "BNB Smart Chain Testnet" : "BNB Smart Chain"),
-      nativeCurrency: { name: isTestnet ? "Testnet BNB" : "BNB", symbol: isTestnet ? "tBNB" : "BNB", decimals: 18 },
-      rpcUrls: [config.rpcUrl || (isTestnet ? "https://bsc-testnet-dataseed.bnbchain.org" : "https://bsc-dataseed.bnbchain.org")],
-      blockExplorerUrls: [config.explorerUrl || (isTestnet ? "https://testnet.bscscan.com" : "https://bscscan.com")]
-    }] });
+  if (String(current).toLowerCase() !== BSC_MAINNET_CHAIN_HEX) {
+    try {
+      await walletProvider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: BSC_MAINNET_CHAIN_HEX }] });
+    } catch (error) {
+      if (error.code !== 4902) throw error;
+      await walletProvider.request({ method: "wallet_addEthereumChain", params: [{
+        chainId: BSC_MAINNET_CHAIN_HEX,
+        chainName: "BNB Smart Chain Mainnet",
+        nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+        rpcUrls: [BSC_MAINNET_RPC_URL],
+        blockExplorerUrls: ["https://bscscan.com"]
+      }] });
+    }
   }
-  if (await walletProvider.request({ method: "eth_chainId" }) !== target) {
-    throw new Error(`请切换到 ${config.chainName || (isTestnet ? "BSC 测试网" : "BSC 主网")}（Chain ID ${chainId}）`);
+  const confirmed = await walletProvider.request({ method: "eth_chainId" });
+  if (String(confirmed).toLowerCase() !== BSC_MAINNET_CHAIN_HEX) {
+    throw new Error("当前钱包不是 BNB Smart Chain 主网（Chain ID 56），已阻止发币");
+  }
+  const network = await provider.getNetwork();
+  if (network.chainId !== BigInt(BSC_MAINNET_CHAIN_ID)) {
+    throw new Error("钱包 Provider 网络与主网不一致，已阻止发币");
   }
 }
+
 async function connectWallet() {
   walletProvider = getWalletProvider();
   await walletProvider.request({ method: "eth_requestAccounts" });
+  const initialChain = await walletProvider.request({ method: "eth_chainId" });
+  if (String(initialChain).toLowerCase() !== BSC_MAINNET_CHAIN_HEX) throw new Error("当前钱包不是 BSC 主网（Chain ID " + parseInt(initialChain, 16) + "），已阻止发币");
   provider = new ethers.BrowserProvider(walletProvider);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
@@ -85,6 +94,7 @@ async function connectWallet() {
     status("当前连接地址 " + account + " 不是已确认的 Owner/收币地址 " + EXPECTED_CREATOR + "。请在 OKX 切换到正确钱包，避免代币铸造到错误地址。", "error");
     return;
   }
+  await ensureBsc();
   window.DEX_LAUNCHPAD_WALLET = { provider, signer, account };
   window.dispatchEvent(new CustomEvent("dex-wallet-connected", { detail: { account } }));
   window.DEX_LAUNCHPAD_SYNC_WALLET?.();
@@ -98,7 +108,6 @@ async function connectWallet() {
     status("TokenFactory 地址尚未配置，请检查官网网络配置。", "error");
     return;
   }
-  await ensureBsc();
   const code = await provider.getCode(config.factoryAddress);
   if (!code || code === "0x") {
     factory = undefined;
@@ -150,7 +159,7 @@ async function createToken(event) {
     // makes an intervening owner fee increase revert before any token is deployed.
     const maxFee = await factory.creationFee();
     const network = await provider.getNetwork();
-    if (Number(network.chainId) !== Number(config.chainId)) throw new Error("钱包网络已变化，请重新连接后重试");
+    if (network.chainId !== BigInt(BSC_MAINNET_CHAIN_ID)) throw new Error("钱包网络已变化，请重新连接后重试");
 
     const txRequest = await factory.createToken.populateTransaction(
       values.name, values.symbol, values.supply, values.decimals, maxFee, { value: maxFee }
