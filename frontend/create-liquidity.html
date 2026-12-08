@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#07110f">
   <title>DexLaunchpad · 添加代币流动性</title>
   <link rel="stylesheet" href="./create-token.css">
-  <script type="module" src="./create-liquidity.js?v=pancake-v2-dog-1"></script>
+  <script type="module" src="./create-liquidity.js?v=dynamic-token-meta-2"></script>
 </head>
 <body>
   <main class="shell">
@@ -16,7 +16,7 @@
     </header>
     <section class="hero">
       <p class="eyebrow"><span></span> PROJECT LAUNCH / STEP 02</p>
-      <h1>添加代币，<em>创建初始流动性。</em></h1>
+      <h1><span id="token-display-name">添加代币</span>，<em>创建初始流动性。</em></h1>
       <p class="subtitle">复用 PIPU 项目已采用的 PancakeSwap V2 Router02 加池流程。LP 代币直接发给你的 OKX 钱包。</p>
       <div class="progress-track" aria-label="项目启动流程"><span class="progress-active"></span><span class="progress-active"></span><span></span></div>
       <div class="progress-labels"><b>代币部署</b><b>添加流动性</b><span>开放交易</span></div>
@@ -25,6 +25,7 @@
       <div class="panel-heading"><div><span class="panel-kicker">PANCAKESWAP V2 / BSC MAINNET</span><h2>加池参数</h2><p>填写任意支持的 BSC ERC-20 代币合约地址及投入数量，页面会先核验钱包余额、代币精度和池子状态。</p></div><span class="step">02 / LIQUIDITY</span></div>
       <form id="liquidity-form">
         <label>代币合约地址<input id="token-address" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="输入 BSC 代币合约地址" required></label>
+        <p id="token-metadata" class="field-hint" aria-live="polite">输入代币合约地址后，将自动读取代币名称、符号和精度。</p>
         <label>配对资产（WBNB）合约地址<input id="quote-address" readonly></label>
         <div class="field-row">
           <label>投入代币数量<input id="token-amount" type="text" inputmode="decimal" autocomplete="off" value="100000" required></label>
