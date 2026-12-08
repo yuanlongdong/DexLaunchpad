@@ -1,0 +1,95 @@
+name: Deploy BSC Mainnet TokenFactory
+
+on:
+  workflow_dispatch:
+    inputs:
+      creation_fee_wei:
+        description: "Factory token-creation fee in wei (0 means free creation)"
+        required: true
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bsc-mainnet-factory-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy and verify TokenFactory on BSC Mainnet
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OWNER: "0xe25e5848139d32c386ded3a99cbbe81606c4fd35"
+      TREASURY: "0x5f225752674dc8e90460e36a2bfdb3a8c69ea563"
+      CREATION_FEE_WEI: ${{ inputs.creation_fee_wei }}
+      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+      BSC_MAINNET_RPC_URL: ${{ secrets.BSC_MAINNET_RPC_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOYER_PRIVATE_KEY" || { echo "::error::Missing DEPLOYER_PRIVATE_KEY repository secret"; exit 1; }
+          test -n "$BSC_MAINNET_RPC_URL" || { echo "::error::Missing BSC_MAINNET_RPC_URL repository secret"; exit 1; }
+          [[ "$CREATION_FEE_WEI" =~ ^[0-9]+$ ]] || { echo "::error::creation_fee_wei must be an integer"; exit 1; }
+          test "$OWNER" != "$TREASURY"
+          echo "Owner and Treasury configuration validated."
+          echo "Creation fee (wei): $CREATION_FEE_WEI"
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Install Solidity dependencies
+        shell: bash
+        run: |
+          forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-commit
+          forge install foundry-rs/forge-std@v1.9.6 --no-commit
+
+      - name: Build and test contracts
+        run: |
+          forge build
+          forge test -vvv
+
+      - name: Deploy TokenFactory
+        shell: bash
+        run: |
+          set -euo pipefail
+          forge script script/DeployTokenFactory.s.sol:DeployTokenFactory \
+            --rpc-url "$BSC_MAINNET_RPC_URL" \
+            --broadcast
+
+      - name: Verify deployed Factory on-chain
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_FILE="broadcast/DeployTokenFactory.s.sol/56/run-latest.json"
+          test -f "$RUN_FILE" || { echo "::error::Foundry broadcast record not found"; exit 1; }
+          FACTORY="$(jq -r '[.transactions[] | select(.transactionType == "CREATE") | .contractAddress] | last // empty' "$RUN_FILE")"
+          test -n "$FACTORY" && test "$FACTORY" != "null" || { echo "::error::Could not extract deployed Factory address"; exit 1; }
+          ACTUAL_OWNER="$(cast call "$FACTORY" "owner()(address)" --rpc-url "$BSC_MAINNET_RPC_URL")"
+          ACTUAL_TREASURY="$(cast call "$FACTORY" "treasury()(address)" --rpc-url "$BSC_MAINNET_RPC_URL")"
+          ACTUAL_FEE="$(cast call "$FACTORY" "creationFee()(uint256)" --rpc-url "$BSC_MAINNET_RPC_URL")"
+          ACTUAL_VERSION="$(cast call "$FACTORY" "FACTORY_VERSION()(uint256)" --rpc-url "$BSC_MAINNET_RPC_URL")"
+          [[ "${ACTUAL_OWNER,,}" == "${OWNER,,}" ]] || { echo "::error::Factory owner mismatch"; exit 1; }
+          [[ "${ACTUAL_TREASURY,,}" == "${TREASURY,,}" ]] || { echo "::error::Factory Treasury mismatch"; exit 1; }
+          [[ "$ACTUAL_FEE" == "$CREATION_FEE_WEI" ]] || { echo "::error::Factory creation fee mismatch"; exit 1; }
+          [[ "$ACTUAL_VERSION" == "2" ]] || { echo "::error::Factory version mismatch"; exit 1; }
+          {
+            echo "## BSC Mainnet TokenFactory deployment"
+            echo ""
+            echo "- Factory: `$FACTORY`"
+            echo "- Owner: `$ACTUAL_OWNER`"
+            echo "- Treasury: `$ACTUAL_TREASURY`"
+            echo "- Creation fee (wei): `$ACTUAL_FEE`"
+            echo "- Factory version: `$ACTUAL_VERSION`"
+            echo "- Explorer: https://bscscan.com/address/$FACTORY"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Factory deployed and verified: $FACTORY"
