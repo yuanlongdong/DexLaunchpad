@@ -18,6 +18,8 @@ jobs:
           version: stable
       - name: Install exact OpenZeppelin dependency
         run: forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-commit
+      - name: Install exact forge-std dependency
+        run: forge install foundry-rs/forge-std@v1.9.6 --no-commit
       - name: Compile with build info
         run: forge build --build-info
       - name: Retrieve BSC deployment transaction
