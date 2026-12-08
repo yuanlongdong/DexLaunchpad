@@ -11,6 +11,7 @@ import {IPositionDescriptor} from "@uniswap/v4-periphery/src/interfaces/IPositio
 import {IWETH9} from "@uniswap/v4-periphery/src/interfaces/external/IWETH9.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
 import {DexLaunchpadHook} from "../src/hooks/DexLaunchpadHook.sol";
+import {Create2Deployer} from "../src/utils/Create2Deployer.sol";
 
 /// @notice Deploys an isolated Uniswap v4 stack and the DexLaunchpad fee Hook on BSC Testnet.
 /// @dev This is a testnet-only script. It never uses BSC mainnet addresses.
@@ -73,12 +74,10 @@ contract DeployBscTestnetV4 is Script {
             abi.encode(IPoolManager(address(poolManager)), treasury)
         );
         bytes32 initCodeHash = keccak256(initCode);
-        (bytes32 salt, address predictedHook) = _mineSalt(deployer, initCodeHash);
-
-        DexLaunchpadHook hook = new DexLaunchpadHook{salt: salt}(
-            IPoolManager(address(poolManager)),
-            treasury
-        );
+        Create2Deployer create2Deployer = new Create2Deployer();
+        (bytes32 salt, address predictedHook) = _mineSalt(address(create2Deployer), initCodeHash);
+        address deployedHookAddress = create2Deployer.deploy(salt, initCode);
+        DexLaunchpadHook hook = DexLaunchpadHook(deployedHookAddress);
 
         vm.stopBroadcast();
 
@@ -107,7 +106,7 @@ contract DeployBscTestnetV4 is Script {
         console2.logBytes32(salt);
     }
 
-    function _mineSalt(address deployer, bytes32 initCodeHash)
+    function _mineSalt(address create2Deployer, bytes32 initCodeHash)
         internal
         pure
         returns (bytes32 salt, address predicted)
@@ -115,7 +114,7 @@ contract DeployBscTestnetV4 is Script {
         for (uint256 i; i < MAX_SALT_SEARCH; ++i) {
             salt = bytes32(i);
             predicted = address(uint160(uint256(keccak256(
-                abi.encodePacked(bytes1(0xff), deployer, salt, initCodeHash)
+                abi.encodePacked(bytes1(0xff), create2Deployer, salt, initCodeHash)
             ))));
             if ((uint160(predicted) & HOOK_MASK) == REQUIRED_FLAGS) return (salt, predicted);
         }
