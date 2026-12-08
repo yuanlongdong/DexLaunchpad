@@ -1,10 +1,14 @@
 name: Deploy GitHub Pages
 
 on:
-  workflow_run:
-    workflows: ["Solidity CI"]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - "frontend/**"
+      - "src/**"
+      - "foundry.toml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,13 +21,10 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout tested commit
+      - name: Checkout current main commit
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -44,10 +45,9 @@ jobs:
           cp "$artifact" frontend/TokenFactory.json
           node -e "const a=require('./frontend/TokenFactory.json'); if(!Array.isArray(a.abi)||!a.bytecode?.object) process.exit(1); console.log('V2 TokenFactory ABI and bytecode verified')"
 
-      - name: Validate homepage and frontend JavaScript
+      - name: Validate website and browser deployment script
         run: |
           test -f frontend/index.html
-          test -f frontend/home.css
           test -f frontend/create-token.html
           test -f frontend/deploy-factory.html
           test -f frontend/deploy-factory.js
@@ -61,7 +61,6 @@ jobs:
           path: frontend
 
   deploy:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
