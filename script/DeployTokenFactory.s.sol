@@ -12,7 +12,7 @@ contract DeployTokenFactory is Script {
         address owner = vm.envAddress("OWNER");
         address payable treasury = payable(vm.envAddress("TREASURY"));
         uint256 creationFee = vm.envUint("CREATION_FEE_WEI");
-        uint256 deployerKey = vm.envUint("DEPLOYER_PRIVATE_KEY");
+        uint256 deployerKey = uint256(vm.envBytes32("DEPLOYER_PRIVATE_KEY"));
 
         require(owner != address(0), "OWNER_ZERO_ADDRESS");
         require(treasury != address(0), "TREASURY_ZERO_ADDRESS");
