@@ -12,7 +12,6 @@ const TOKEN_ABI = [
   "function name() view returns (string)",
   "function symbol() view returns (string)",
   "function decimals() view returns (uint8)",
-  "function totalSupply() view returns (uint256)",
   "function balanceOf(address) view returns (uint256)",
   "function allowance(address,address) view returns (uint256)",
   "function approve(address,uint256) returns (bool)"
@@ -123,9 +122,9 @@ async function addLiquidity(event) {
     const token = new ethers.Contract(tokenAddress, TOKEN_ABI, signer);
     const router = new ethers.Contract(routerAddress, ROUTER_ABI, signer);
     const factory = new ethers.Contract(factoryAddress, FACTORY_ABI, provider);
-    const [name, symbol, decimals, supply, tokenBalance, nativeBalance, routerFactory, routerWbnb, pairAddress] =
+    const [name, symbol, decimals, tokenBalance, nativeBalance, routerFactory, routerWbnb, pairAddress] =
       await Promise.all([
-        token.name(), token.symbol(), token.decimals(), token.totalSupply(),
+        token.name(), token.symbol(), token.decimals(),
         token.balanceOf(account), provider.getBalance(account),
         router.factory(), router.WETH(), factory.getPair(tokenAddress, wbnbAddress)
       ]);
@@ -202,7 +201,7 @@ async function addLiquidity(event) {
       const approveTx = await token.approve(routerAddress, tokenAmount);
       status("请在 OKX 钱包确认代币授权。交易：" + approveTx.hash, "pending");
       const approveReceipt = await approveTx.wait();
-      if (!approveReceipt || approveReceipt.status !== 1) throw new Error("母狗币授权交易失败");
+      if (!approveReceipt || approveReceipt.status !== 1) throw new Error("代币授权交易失败");
     }
 
     const addGas = await router.addLiquidityETH.estimateGas(
