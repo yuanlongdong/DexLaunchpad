@@ -10,6 +10,12 @@ const MAINNET = {
 const EXPECTED_OWNER = "0x464f877774dcf08ae03bab059979519fc77d5491";
 const DEFAULT_TREASURY = "0x5f225752674dc8e90460e36a2bfdb3a8c69ea563";
 let provider, signer, account;
+let walletProvider;
+function getWalletProvider() {
+  const candidate = window.okxwallet || window.ethereum;
+  if (!candidate?.request) throw new Error("未检测到 OKX 钱包。请从 OKX App 的 Web3 钱包进入 DApp 浏览器后重试。");
+  return candidate;
+}
 
 const $ = id => document.getElementById(id);
 function status(message, kind = "") {
@@ -22,16 +28,16 @@ function validAddress(value, label) {
   return ethers.getAddress(value);
 }
 async function ensureMainnet() {
-  let chain = await window.ethereum.request({ method: "eth_chainId" });
+  let chain = await walletProvider.request({ method: "eth_chainId" });
   if (chain.toLowerCase() !== MAINNET.chainHex) {
     try {
-      await window.ethereum.request({
+      await walletProvider.request({
         method: "wallet_switchEthereumChain",
         params: [{ chainId: MAINNET.chainHex }]
       });
     } catch (error) {
       if (error.code !== 4902) throw error;
-      await window.ethereum.request({
+      await walletProvider.request({
         method: "wallet_addEthereumChain",
         params: [{
           chainId: MAINNET.chainHex,
@@ -43,15 +49,15 @@ async function ensureMainnet() {
       });
     }
   }
-  chain = await window.ethereum.request({ method: "eth_chainId" });
+  chain = await walletProvider.request({ method: "eth_chainId" });
   if (chain.toLowerCase() !== MAINNET.chainHex) throw new Error("请切换到 BNB Smart Chain 主网（Chain ID 56）");
 }
 async function connectWallet() {
-  if (!window.ethereum?.request) throw new Error("请在 MetaMask 或兼容钱包内置浏览器中打开官网");
-  const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+  walletProvider = getWalletProvider();
+  const accounts = await walletProvider.request({ method: "eth_requestAccounts" });
   if (!accounts?.length) throw new Error("钱包未授权账户");
   await ensureMainnet();
-  provider = new ethers.BrowserProvider(window.ethereum);
+  provider = new ethers.BrowserProvider(walletProvider);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
   $("wallet-status").textContent = "已连接：" + shortAddress(account);
@@ -65,7 +71,7 @@ async function connectWallet() {
     $("deploy-button").disabled = true;
     return;
   }
-  status("已连接 BSC 主网管理钱包。部署交易将由 MetaMask 签名。", "success");
+  status("已连接 BSC 主网管理钱包。部署交易将由 OKX 钱包签名。", "success");
 }
 async function deployFactory() {
   $("deploy-button").disabled = true;
@@ -109,7 +115,7 @@ async function deployFactory() {
     }
     $("gas-estimate").textContent = "预计 Gas：" + estimatedGas.toString() +
       " · 预估费用（含 20% 缓冲）：" + ethers.formatEther(estimatedCost) + " BNB";
-    status("编译产物、网络、Owner、Treasury 和余额检查通过。请在 MetaMask 中确认主网部署交易。", "pending");
+    status("编译产物、网络、Owner、Treasury 和余额检查通过。请在 OKX App 中确认主网部署交易。", "pending");
 
     const deployed = await factory.deploy(owner, treasury, fee, { gasLimit });
     const tx = deployed.deploymentTransaction();
@@ -200,9 +206,10 @@ $("connect-button").addEventListener("click", async () => {
   catch (error) { status(error?.shortMessage || error?.message || "连接钱包失败", "error"); }
 });
 $("deploy-button").addEventListener("click", deployFactory);
-if (window.ethereum) {
-  window.ethereum.on?.("accountsChanged", () => window.location.reload());
-  window.ethereum.on?.("chainChanged", () => window.location.reload());
-}
+try {
+  walletProvider = getWalletProvider();
+  walletProvider.on?.("accountsChanged", () => window.location.reload());
+  walletProvider.on?.("chainChanged", () => window.location.reload());
+} catch { /* Wallet may be injected after the DApp page initializes. */ }
 $("deploy-owner").value = EXPECTED_OWNER;
 $("deploy-treasury").value = DEFAULT_TREASURY;
