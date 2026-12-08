@@ -134,6 +134,13 @@ async function deployFactory() {
         liveFee !== fee || version !== 2n) {
       throw new Error("部署交易成功，但链上 Owner/Treasury/费用/版本核验不匹配。请勿继续发币。");
     }
+    localStorage.setItem("DEX_LAUNCHPAD_MAINNET_CONFIG", JSON.stringify({
+      chainId: 56,
+      chainName: MAINNET.name,
+      rpcUrl: MAINNET.rpc,
+      explorerUrl: MAINNET.explorer,
+      factoryAddress: address
+    }));
     const config = `window.DEX_LAUNCHPAD_CONFIG = Object.freeze({
   chainId: 56,
   chainName: "BNB Smart Chain",
@@ -173,6 +180,13 @@ async function deployFactory() {
       copy.textContent = "已复制";
     });
     result.append(heading, info, txLine, verify, addressLink, document.createTextNode(" · "), txLink, pre, copy);
+    const continueLink = document.createElement("a");
+    continueLink.href = "./create-token.html";
+    continueLink.className = "primary";
+    continueLink.textContent = "继续创建母狗代币";
+    continueLink.style.display = "inline-block";
+    continueLink.style.marginTop = "14px";
+    result.append(continueLink);
     result.hidden = false;
     status("Factory 已部署并通过链上核验。下一步将 Factory 地址写入官网配置，再创建代币。", "success");
   } catch (error) {
