@@ -38,9 +38,48 @@ jobs:
           set -euo pipefail
           test -n "$DEPLOYER_PRIVATE_KEY" || { echo "::error::Missing DEPLOYER_PRIVATE_KEY repository secret"; exit 1; }
           test -n "$BSC_MAINNET_RPC_URL" || { echo "::error::Missing BSC_MAINNET_RPC_URL repository secret"; exit 1; }
-          KEY_HEX="${DEPLOYER_PRIVATE_KEY#0x}"
-          [[ "$KEY_HEX" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::DEPLOYER_PRIVATE_KEY must contain exactly 32 bytes of hex (optional 0x prefix)"; exit 1; }
-          echo "DEPLOYER_PRIVATE_KEY=0x$KEY_HEX" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          supplied = os.environ["DEPLOYER_PRIVATE_KEY"].strip()
+          if supplied.startswith(("0x", "0X")):
+              supplied = supplied[2:]
+
+          if re.fullmatch(r"[0-9a-fA-F]{64}", supplied):
+              key = bytes.fromhex(supplied)
+              key_format = "hex"
+          else:
+              alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+              value = 0
+              try:
+                  for char in supplied:
+                      value = value * 58 + alphabet.index(char)
+              except ValueError:
+                  print("::error::DEPLOYER_PRIVATE_KEY is neither 32-byte hex nor raw Base58", file=sys.stderr)
+                  sys.exit(1)
+              body = value.to_bytes((value.bit_length() + 7) // 8, "big") if value else b""
+              leading_zeroes = len(supplied) - len(supplied.lstrip("1"))
+              key = b"\\x00" * leading_zeroes + body
+              key_format = "Base58"
+
+          if len(key) != 32:
+              print(f"::error::DEPLOYER_PRIVATE_KEY decoded from {key_format} to {len(key)} bytes; expected exactly 32 bytes", file=sys.stderr)
+              sys.exit(1)
+
+          scalar = int.from_bytes(key, "big")
+          secp256k1_order = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+          if not 1 <= scalar < secp256k1_order:
+              print("::error::DEPLOYER_PRIVATE_KEY is outside the valid secp256k1 private-key range", file=sys.stderr)
+              sys.exit(1)
+
+          normalized = "0x" + key.hex()
+          print("::add-mask::" + normalized)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write("DEPLOYER_PRIVATE_KEY=" + normalized + "\\n")
+          print(f"Private key format validated ({key_format}); secret value was not printed.")
+          PY
           [[ "$CREATION_FEE_WEI" =~ ^[0-9]+$ ]] || { echo "::error::creation_fee_wei must be an integer"; exit 1; }
           test "$OWNER" != "$TREASURY"
           echo "Owner and Treasury configuration validated."
