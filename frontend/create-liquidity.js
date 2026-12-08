@@ -2,7 +2,7 @@ import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
 
 const TOKEN_ADDRESS = "0xe188F5ed98436003bDF3710437aAc805352FE4D5";
 const EXPECTED_WALLET = "0xe25e5848139d32c386ded3a99cbbe81606c4fd35";
-const TOKEN_AMOUNT_TEXT = "100000";
+const DEFAULT_TOKEN_AMOUNT = "100000";
 const bnbAmountText = "0.003327";
 const BNB_CNY_REFERENCE = 3005.88;
 const ROUTER_ADDRESS = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
@@ -110,11 +110,15 @@ async function addLiquidity(event) {
     if (!signer) await connect();
     await ensureBsc();
 
-    const tokenAddress = validAddress(TOKEN_ADDRESS, "母狗币合约");
+    const tokenAddress = validAddress($("token-address").value.trim(), "代币合约");
     const routerAddress = validAddress(ROUTER_ADDRESS, "PancakeSwap Router");
     const factoryAddress = validAddress(FACTORY_ADDRESS, "PancakeSwap Factory");
     const wbnbAddress = validAddress(WBNB_ADDRESS, "WBNB");
-    const tokenAmount = ethers.parseUnits(TOKEN_AMOUNT_TEXT, 18);
+    const tokenAmountText = $("token-amount").value.trim();
+    const bnbAmountText = $("quote-amount").value.trim();
+    if (!/^\d+(\.\d{1,18})?$/.test(tokenAmountText) || Number(tokenAmountText) <= 0) throw new Error("代币数量必须大于 0，最多 18 位小数");
+    if (!/^\d+(\.\d{1,18})?$/.test(bnbAmountText) || Number(bnbAmountText) <= 0) throw new Error("BNB 数量必须大于 0，最多 18 位小数");
+    const tokenAmount = ethers.parseUnits(tokenAmountText, 18);
     const bnbAmount = ethers.parseEther(bnbAmountText);
     const deadline = Math.floor(Date.now() / 1000) + 10 * 60;
 
@@ -217,7 +221,7 @@ async function addLiquidity(event) {
       throw new Error("授权已完成，但剩余 BNB 不足以安全提交加池交易。请勿重复授权；当前授权额度为 输入数量的代币。");
     }
 
-    status("授权完成。即将向 PancakeSwap V2 添加 100,000 枚母狗 + " + bnbAmountText + " BNB，请在 OKX 确认第二笔交易。", "pending");
+    status("授权完成。即将向 PancakeSwap V2 添加 " + tokenAmountText + " 枚代币 + " + bnbAmountText + " BNB，请在 OKX 确认第二笔交易。", "pending");
     const pairBefore = pairAddress === ethers.ZeroAddress ? null : new ethers.Contract(pairAddress, PAIR_ABI, provider);
     const lpBefore = pairBefore ? await pairBefore.balanceOf(account) : 0n;
     const tx = await router.addLiquidityETH(
@@ -259,13 +263,18 @@ async function addLiquidity(event) {
 }
 
 $("token-address").value = TOKEN_ADDRESS;
-$("token-amount").value = TOKEN_AMOUNT_TEXT;
+$("token-amount").value = DEFAULT_TOKEN_AMOUNT;
 $("quote-address").value = WBNB_ADDRESS;
 $("quote-amount").value = bnbAmountText;
-$("token-amount").readOnly = true;
-$("quote-amount").readOnly = true;
-$("initial-price").value = "0.00000003327";
 $("initial-price").readOnly = true;
+function updateInitialPrice() {
+  const token = Number($("token-amount").value);
+  const bnb = Number($("quote-amount").value);
+  $("initial-price").value = token > 0 && bnb > 0 ? (bnb / token).toPrecision(8) : "";
+}
+$("token-amount").addEventListener("input", updateInitialPrice);
+$("quote-amount").addEventListener("input", updateInitialPrice);
+updateInitialPrice();
 $("connect-button").addEventListener("click", async () => {
   try { await connect(); status("钱包连接成功，准备检查链上余额。", "success"); }
   catch (error) { status(error?.message || "钱包连接失败", "error"); }
@@ -275,5 +284,6 @@ if (window.ethereum) {
   window.ethereum.on?.("accountsChanged", () => window.location.reload());
   window.ethereum.on?.("chainChanged", () => window.location.reload());
 }
-$("network-gate").textContent = "BNB Smart Chain 主网 · PancakeSwap V2 · 目标投入 100,000 母狗 + " + bnbAmountText + " BNB（按 BNB≈¥" + BNB_CNY_REFERENCE + "估算）。实际金额以提交时市场价格为准。";
+const networkGate = $("network-gate");
+if (networkGate) networkGate.textContent = "BNB Smart Chain 主网 · PancakeSwap V2 · BNB 参考价格约 ¥" + BNB_CNY_REFERENCE + "。实际金额以提交时市场价格为准。";
 $("create-pool-button").textContent = "连接钱包后自动加池";
