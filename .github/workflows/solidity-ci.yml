@@ -93,6 +93,7 @@ jobs:
           node frontend/manage-liquidity-utils.test.mjs
           node frontend/v4-math.test.mjs
           node --input-type=module --check < frontend/deploy-factory.js
+          node --input-type=module --check < frontend/deploy-v4-testnet.js
           node --input-type=module --check < frontend/manage-liquidity.browser.test.mjs
           node --input-type=module --check < frontend/create-liquidity.browser.test.mjs
 
