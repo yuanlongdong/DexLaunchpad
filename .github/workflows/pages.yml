@@ -75,6 +75,8 @@ jobs:
           test -f frontend/create-liquidity.html
           test -f frontend/manage-liquidity.html
           test -f frontend/deploy-factory.html
+          test -f frontend/deploy-v4-testnet.html
+          test -f frontend/V4TestnetArtifacts.json
           cp frontend/create-token.html frontend/index.html
           touch frontend/.nojekyll
 
@@ -86,6 +88,7 @@ jobs:
           node --input-type=module --check < frontend/v4-math.mjs
           node frontend/v4-math.test.mjs
           node --input-type=module --check < frontend/deploy-factory.js
+          node --input-type=module --check < frontend/deploy-v4-testnet.js
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
