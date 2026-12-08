@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#07110f">
   <title>DexLaunchpad · 添加代币流动性</title>
   <link rel="stylesheet" href="./create-token.css">
-  <script type="module" src="./create-liquidity.js?v=dynamic-token-meta-3"></script>
+  <script type="module" src="./create-liquidity.js?v=dynamic-token-meta-4"></script>
 </head>
 <body>
   <main class="shell">
@@ -28,8 +28,8 @@
         <p id="token-metadata" class="field-hint" aria-live="polite">输入代币合约地址后，将自动读取代币名称、符号和精度。</p>
         <label>配对资产（WBNB）合约地址<input id="quote-address" readonly></label>
         <div class="field-row">
-          <label>投入代币数量<input id="token-amount" type="text" inputmode="decimal" autocomplete="off" value="100000" required></label>
-          <label>投入 BNB<input id="quote-amount" type="text" inputmode="decimal" autocomplete="off" value="0.003327" required></label>
+          <label>投入代币数量<input id="token-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="输入代币数量" required></label>
+          <label>投入 BNB<input id="quote-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="输入 BNB 数量" required></label>
         </div>
         <label>初始价格（WBNB / 代币）<input id="initial-price" readonly></label>
         <div class="fee-row"><span>提示</span><strong>按输入的代币数量与 BNB 数量计算初始价格</strong></div>
