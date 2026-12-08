@@ -1,0 +1,49 @@
+name: Optimus verification evidence
+on:
+  push:
+    branches:
+      - verify-optimus-source
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Install exact OpenZeppelin dependency
+        run: forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-commit
+      - name: Compile with build info
+        run: forge build --build-info
+      - name: Retrieve BSC deployment transaction
+        shell: bash
+        run: |
+          mkdir -p evidence
+          TX=0xda6b042934149fb72e918f3eb2e2dc74d5eb64ef7c726f2f1072848eb6852add
+          BODY=$(jq -n --arg tx "$TX" '{jsonrpc:"2.0",method:"eth_getTransactionByHash",params:[$tx],id:1}')
+          for RPC in https://bsc-dataseed.bnbchain.org https://bsc-dataseed1.binance.org https://bsc.publicnode.com; do
+            if curl --fail --silent --show-error --max-time 20 -H 'content-type: application/json' --data "$BODY" "$RPC" -o evidence/deployment-transaction.json; then
+              if jq -e '.result.input and .result.input != "0x"' evidence/deployment-transaction.json >/dev/null; then
+                echo "Retrieved deployment transaction from $RPC"
+                break
+              fi
+            fi
+            rm -f evidence/deployment-transaction.json
+          done
+          test -s evidence/deployment-transaction.json
+          jq -r '.result.input' evidence/deployment-transaction.json > evidence/creation-input.hex
+          jq '{hash:.result.hash,from:.result.from,to:.result.to,blockNumber:.result.blockNumber,inputLength:(.result.input|length)}' evidence/deployment-transaction.json > evidence/transaction-summary.json
+      - name: Preserve compiler inputs and chain evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: optimus-verification-evidence
+          path: |
+            out/build-info/
+            evidence/
+          if-no-files-found: error
+          retention-days: 7
