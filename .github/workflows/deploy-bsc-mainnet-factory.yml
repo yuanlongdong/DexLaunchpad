@@ -22,7 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      OWNER: "0xe25e5848139d32c386ded3a99cbbe81606c4fd35"
+      OWNER: "0x464f877774dcf08ae03bab059979519fc77d5491"
+      DEPLOYER_ADDRESS: "0x464f877774dcf08ae03bab059979519fc77d5491"
       TREASURY: "0x5f225752674dc8e90460e36a2bfdb3a8c69ea563"
       CREATION_FEE_WEI: ${{ inputs.creation_fee_wei }}
       DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
@@ -49,6 +50,14 @@ jobs:
         uses: foundry-rs/foundry-toolchain@v1
         with:
           version: stable
+
+      - name: Verify deployer wallet matches configured management address
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL_DEPLOYER="$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")"
+          [[ "${ACTUAL_DEPLOYER,,}" == "${DEPLOYER_ADDRESS,,}" ]] || { echo "::error::DEPLOYER_PRIVATE_KEY does not belong to the configured management/deployer address"; exit 1; }
+          echo "Deployer wallet address matches configured management address."
 
       - name: Install Solidity dependencies
         shell: bash
