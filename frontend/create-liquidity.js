@@ -1,265 +1,279 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
-import { Q96, sqrtRatioAtTick, fullRangeTicks, liquidityForAmounts, sqrtPriceX96FromRatio, parseDecimalUnits } from "./v4-math.mjs";
 
-const cfg = window.DEX_LAUNCHPAD_CONFIG || {};
-const v4 = cfg.v4 || {};
+const TOKEN_ADDRESS = "0xe188F5ed98436003bDF3710437aAc805352FE4D5";
+const EXPECTED_WALLET = "0xe25e5848139d32c386ded3a99cbbe81606c4fd35";
+const TOKEN_AMOUNT_TEXT = "100000";
+const BNB_AMOUNT_TEXT = "0.003327";
+const BNB_CNY_REFERENCE = 3005.88;
+const ROUTER_ADDRESS = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
+const FACTORY_ADDRESS = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
+const WBNB_ADDRESS = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
+const SLIPPAGE_BPS = 50;
+const GAS_RESERVE = ethers.parseEther("0.0005");
 const $ = id => document.getElementById(id);
-const ERC20_ABI = [
-  "function decimals() view returns (uint8)",
+
+const TOKEN_ABI = [
+  "function name() view returns (string)",
   "function symbol() view returns (string)",
+  "function decimals() view returns (uint8)",
+  "function totalSupply() view returns (uint256)",
   "function balanceOf(address) view returns (uint256)",
   "function allowance(address,address) view returns (uint256)",
   "function approve(address,uint256) returns (bool)"
 ];
-const PERMIT2_ABI = [
-  "function approve(address token,address spender,uint160 amount,uint48 expiration) external",
-  "function allowance(address user,address token,address spender) view returns (uint160 amount,uint48 expiration,uint48 nonce)"
+const ROUTER_ABI = [
+  "function factory() view returns (address)",
+  "function WETH() view returns (address)",
+  "function addLiquidityETH(address,uint256,uint256,uint256,address,uint256) payable returns (uint256,uint256,uint256)"
 ];
-const POSM_ABI = [
-  "function initializePool((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,uint160 sqrtPriceX96) returns (int24)",
-  "function modifyLiquidities(bytes unlockData,uint256 deadline) payable",
-  "function nextTokenId() view returns (uint256)",
-  "function ownerOf(uint256 tokenId) view returns (address)",
-  "function poolManager() view returns (address)"
+const FACTORY_ABI = ["function getPair(address,address) view returns (address)"];
+const PAIR_ABI = [
+  "function token0() view returns (address)",
+  "function token1() view returns (address)",
+  "function getReserves() view returns (uint112,uint112,uint32)",
+  "function balanceOf(address) view returns (uint256)"
 ];
-const STATE_VIEW_ABI = ["function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96,int24 tick,uint24 protocolFee,uint24 lpFee)"];
-const ACTION_MINT_POSITION = "0x02";
-const ACTION_SETTLE_PAIR = "0x0d";
-const Q192 = Q96 * Q96;
-const MAX_UINT128 = (1n << 128n) - 1n;
+
 let provider, signer, account;
 
-function setStatus(message, kind = "") {
+function status(message, kind = "") {
   $("status").textContent = message;
   $("status").dataset.kind = kind;
 }
-function shortAddress(a) { return a.slice(0, 6) + "…" + a.slice(-4); }
-function ensureAddress(value, label) {
+function short(address) { return address.slice(0, 6) + "…" + address.slice(-4); }
+function validAddress(value, label) {
   if (!ethers.isAddress(value) || value === ethers.ZeroAddress) throw new Error(label + " 地址无效");
   return ethers.getAddress(value);
 }
-function feeSpacing(fee) {
-  return ({100:1, 500:10, 3000:60, 10000:200})[Number(fee)];
-}
-function poolKey(token, quote, fee, hook) {
-  const tokenFirst = BigInt(token) < BigInt(quote);
-  return {
-    currency0: tokenFirst ? token : quote,
-    currency1: tokenFirst ? quote : token,
-    fee: Number(fee),
-    tickSpacing: feeSpacing(fee),
-    hooks: hook
-  };
-}
-function poolIdOf(key) {
-  const coder = ethers.AbiCoder.defaultAbiCoder();
-  const encoded = coder.encode(
-    ["tuple(address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks)"],
-    [key]
-  );
-  return ethers.keccak256(encoded);
-}
-function integerSqrtPrice(tokenAmountPrice, tokenDecimals, quoteDecimals, tokenIsCurrency0) {
-  const price = parseDecimalUnits(tokenAmountPrice, 18);
-  if (price === 0n) throw new Error("初始价格必须大于 0");
-  let numerator = price * (10n ** BigInt(quoteDecimals));
-  let denominator = (10n ** 18n) * (10n ** BigInt(tokenDecimals));
-  if (!tokenIsCurrency0) [numerator, denominator] = [denominator, numerator];
-  return sqrtPriceX96FromRatio(numerator, denominator);
+function setResult(lines, txHash) {
+  const root = $("result");
+  root.replaceChildren();
+  for (const line of lines) {
+    const p = document.createElement("p");
+    p.textContent = line;
+    root.append(p);
+  }
+  const a = document.createElement("a");
+  a.href = "https://bscscan.com/tx/" + txHash;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.textContent = "查看加池交易 ↗";
+  root.append(a);
+  root.hidden = false;
 }
 async function connect() {
-  if (!window.ethereum) throw new Error("未检测到 MetaMask 或兼容钱包");
-  await window.ethereum.request({method:"eth_requestAccounts"});
+  if (!window.ethereum) throw new Error("请在 OKX Web3 钱包内置浏览器打开此页面");
+  await window.ethereum.request({ method: "eth_requestAccounts" });
   provider = new ethers.BrowserProvider(window.ethereum);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
-  if (account.toLowerCase() !== EXPECTED_WALLET.toLowerCase()) throw new Error("当前钱包不是母狗币部署钱包，请在 OKX 切换到 " + EXPECTED_WALLET);
-  $("wallet-status").textContent = "已连接：" + shortAddress(account);
+  if (account.toLowerCase() !== EXPECTED_WALLET.toLowerCase()) {
+    throw new Error("当前钱包不是母狗币部署钱包，请在 OKX 切换到 " + EXPECTED_WALLET);
+  }
+  $("wallet-status").textContent = "已连接：" + short(account);
   $("connect-button").textContent = "钱包已连接";
-  updateGate();
+  $("create-pool-button").disabled = false;
 }
-function updateGate() {
-  const ready = Number(cfg.chainId) === 56 && Number(v4.chainId) === 56 &&
-    v4.enabled === true && ethers.isAddress(v4.poolManager || "") &&
-    ethers.isAddress(v4.positionManager || "") && ethers.isAddress(v4.stateView || "") &&
-    ethers.isAddress(v4.permit2 || "") && ethers.isAddress(v4.hookAddress || "") &&
-    v4.hookAddress !== ethers.ZeroAddress;
-  const note = ready
-    ? "检测到 BSC 主网 V4 配置。连接钱包后可继续。"
-    : "当前配置为 " + (cfg.chainName || "未配置网络") + "。BSC 测试网没有本项目已验证的 V4 部署；正式 Hook 尚未部署/启用，因此创建交易保持禁用。不会把主网合约地址用于测试网。";
-  $("network-gate").textContent = note;
-  $("create-pool-button").disabled = !ready || !signer;
-  $("create-pool-button").textContent = ready ? "创建流动性池并铸造 LP NFT" : "V4 尚未启用";
-}
-async function approveToken(token, tokenAddress, amount) {
-  const permit2Address = ensureAddress(v4.permit2, "Permit2");
-  const pmAddress = ensureAddress(v4.positionManager, "PositionManager");
-  const tokenAllowance = await token.allowance(account, permit2Address);
-  if (tokenAllowance < amount) {
-    setStatus("请在钱包中确认 ERC-20 → Permit2 授权。", "pending");
-    const tx = await token.approve(permit2Address, ethers.MaxUint256);
-    await tx.wait();
+async function ensureBsc() {
+  let network = await provider.getNetwork();
+  if (network.chainId !== 56n) {
+    try {
+      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x38" }] });
+    } catch (error) {
+      if (error?.code !== 4902) throw error;
+      await window.ethereum.request({
+        method: "wallet_addEthereumChain",
+        params: [{
+          chainId: "0x38",
+          chainName: "BNB Smart Chain",
+          nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+          rpcUrls: ["https://bsc-dataseed.bnbchain.org"],
+          blockExplorerUrls: ["https://bscscan.com"]
+        }]
+      });
+    }
+    provider = new ethers.BrowserProvider(window.ethereum);
+    signer = await provider.getSigner();
+    account = ethers.getAddress(await signer.getAddress());
   }
-  const permit2 = new ethers.Contract(permit2Address, PERMIT2_ABI, signer);
-  const current = await permit2.allowance(account, tokenAddress, pmAddress);
-  const max160 = (1n << 160n) - 1n;
-  const expiration = BigInt(Math.floor(Date.now()/1000) + 365*24*60*60);
-  if (BigInt(current.amount) < amount || BigInt(current.expiration) < expiration) {
-    setStatus("请在钱包中确认 Permit2 → PositionManager 授权。", "pending");
-    const tx = await permit2.approve(tokenAddress, pmAddress, amount > max160 ? max160 : amount, expiration);
-    await tx.wait();
+  if (account.toLowerCase() !== EXPECTED_WALLET.toLowerCase()) {
+    throw new Error("当前钱包不是母狗币部署钱包，请在 OKX 切换到 " + EXPECTED_WALLET);
   }
+  network = await provider.getNetwork();
+  if (network.chainId !== 56n) throw new Error("请切换到 BNB Smart Chain 主网（Chain ID 56）");
 }
-async function createLiquidity(event) {
+async function addLiquidity(event) {
   event.preventDefault();
   $("create-pool-button").disabled = true;
   $("result").hidden = true;
   try {
     if (!signer) await connect();
-    updateGate();
-    if ($("create-pool-button").disabled) throw new Error("V4 未启用：当前网络或 Hook 配置不满足安全检查");
-    const network = await provider.getNetwork();
-    if (network.chainId !== 56n) throw new Error("钱包必须连接 BNB Smart Chain 主网（Chain ID 56）");
-    const hookAddress = ensureAddress(v4.hookAddress, "Hook");
-    if ((BigInt(hookAddress) & 0x3fffn) !== 0x44n) throw new Error("Hook 地址权限位不匹配，拒绝创建池");
-    const poolManagerAddress = ensureAddress(v4.poolManager, "PoolManager");
-    const positionManagerAddress = ensureAddress(v4.positionManager, "PositionManager");
-    const stateViewAddress = ensureAddress(v4.stateView, "StateView");
-    const permit2Address = ensureAddress(v4.permit2, "Permit2");
-    for (const [label, address] of [
-      ["PoolManager",poolManagerAddress],
-      ["PositionManager",positionManagerAddress],
-      ["StateView",stateViewAddress],
-      ["Permit2",permit2Address],
-      ["Hook",hookAddress]
-    ]) {
-      const code = await provider.getCode(address);
-      if (!code || code === "0x") throw new Error(label + " 地址没有合约代码，请检查网络配置");
-    }
-    const pmRead = new ethers.Contract(positionManagerAddress, POSM_ABI, provider);
-    const hook = new ethers.Contract(hookAddress, ["function poolManager() view returns(address)"], provider);
-    const [boundPoolManager, hookPoolManager] = await Promise.all([
-      pmRead.poolManager(),
-      hook.poolManager()
+    await ensureBsc();
+
+    const tokenAddress = validAddress(TOKEN_ADDRESS, "母狗币合约");
+    const routerAddress = validAddress(ROUTER_ADDRESS, "PancakeSwap Router");
+    const factoryAddress = validAddress(FACTORY_ADDRESS, "PancakeSwap Factory");
+    const wbnbAddress = validAddress(WBNB_ADDRESS, "WBNB");
+    const tokenAmount = ethers.parseUnits(TOKEN_AMOUNT_TEXT, 18);
+    const bnbAmount = ethers.parseEther(BNB_AMOUNT_TEXT);
+    const deadline = Math.floor(Date.now() / 1000) + 10 * 60;
+
+    const [tokenCode, routerCode, factoryCode, wbnbCode] = await Promise.all([
+      provider.getCode(tokenAddress), provider.getCode(routerAddress),
+      provider.getCode(factoryAddress), provider.getCode(wbnbAddress)
     ]);
-    if (boundPoolManager.toLowerCase() !== poolManagerAddress.toLowerCase()) {
-      throw new Error("PositionManager 绑定的 PoolManager 与配置不一致");
+    if ([tokenCode, routerCode, factoryCode, wbnbCode].some(code => code === "0x")) {
+      throw new Error("代币或 PancakeSwap 主网合约地址没有代码，已停止操作");
     }
-    if (hookPoolManager.toLowerCase() !== poolManagerAddress.toLowerCase()) {
-      throw new Error("Hook 绑定的 PoolManager 与配置不一致");
+
+    const token = new ethers.Contract(tokenAddress, TOKEN_ABI, signer);
+    const router = new ethers.Contract(routerAddress, ROUTER_ABI, signer);
+    const factory = new ethers.Contract(factoryAddress, FACTORY_ABI, provider);
+    const [name, symbol, decimals, supply, tokenBalance, nativeBalance, routerFactory, routerWbnb, pairAddress] =
+      await Promise.all([
+        token.name(), token.symbol(), token.decimals(), token.totalSupply(),
+        token.balanceOf(account), provider.getBalance(account),
+        router.factory(), router.WETH(), factory.getPair(tokenAddress, wbnbAddress)
+      ]);
+    if (Number(decimals) !== 18 || supply !== ethers.parseUnits("2400000", 18)) {
+      throw new Error("代币参数与已部署的母狗币不匹配，拒绝操作");
     }
-    const tokenAddress = ensureAddress($("token-address").value.trim(), "代币");
-    const quoteAddress = ensureAddress($("quote-address").value.trim(), "报价代币");
-    if (tokenAddress.toLowerCase() === quoteAddress.toLowerCase()) throw new Error("交易对不能使用同一个代币");
-    const fee = Number($("lp-fee").value);
-    const spacing = feeSpacing(fee);
-    const key = poolKey(tokenAddress, quoteAddress, fee, ensureAddress(v4.hookAddress, "Hook"));
-    const token = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
-    const quote = new ethers.Contract(quoteAddress, ERC20_ABI, signer);
-    const [td, qd, ts, qs] = await Promise.all([token.decimals(), quote.decimals(), token.symbol(), quote.symbol()]);
-    if (td > 36 || qd > 36) throw new Error("暂不支持超过 36 位小数的代币");
-    const tokenAmount = parseDecimalUnits($("token-amount").value, Number(td));
-    const quoteAmount = parseDecimalUnits($("quote-amount").value, Number(qd));
-    if (tokenAmount <= 0n || quoteAmount <= 0n) throw new Error("两种代币投入数量必须大于 0");
-    const tokenIs0 = key.currency0.toLowerCase() === tokenAddress.toLowerCase();
-    const amount0Max = tokenIs0 ? tokenAmount : quoteAmount;
-    const amount1Max = tokenIs0 ? quoteAmount : tokenAmount;
-    const [balToken, balQuote] = await Promise.all([token.balanceOf(account), quote.balanceOf(account)]);
-    if (balToken < tokenAmount || balQuote < quoteAmount) throw new Error("钱包代币余额不足");
-    const pm = new ethers.Contract(v4.positionManager, POSM_ABI, signer);
-    const stateView = new ethers.Contract(v4.stateView, STATE_VIEW_ABI, provider);
-    const poolId = poolIdOf(key);
-    // StateView errors are RPC/contract failures, not proof that the pool is uninitialized.
-    // An uninitialized pool returns a zero sqrtPriceX96; do not mask read failures as initialization.
-    let slot = await stateView.getSlot0(poolId);
-    let sqrtP = BigInt(slot.sqrtPriceX96);
-    if (sqrtP === 0n) {
-      sqrtP = integerSqrtPrice($("initial-price").value, Number(td), Number(qd), tokenIs0);
-      setStatus("正在初始化 V4 池，请在钱包中确认第一笔交易。", "pending");
-      const initTx = await pm.initializePool(key, sqrtP);
-      const initReceipt = await initTx.wait();
-      if (!initReceipt || initReceipt.status !== 1) throw new Error("池初始化交易失败");
-      slot = await stateView.getSlot0(poolId);
-      sqrtP = BigInt(slot.sqrtPriceX96);
+    if (ethers.getAddress(routerFactory) !== factoryAddress || ethers.getAddress(routerWbnb) !== wbnbAddress) {
+      throw new Error("PancakeSwap Router 的 Factory/WBNB 校验失败");
     }
-    const ticks = fullRangeTicks(spacing);
-    const sqrtA = sqrtRatioAtTick(ticks.lower);
-    const sqrtB = sqrtRatioAtTick(ticks.upper);
-    const amounts = liquidityForAmounts(sqrtP, sqrtA, sqrtB, amount0Max, amount1Max);
-    if (amounts.amount0Used > amount0Max || amounts.amount1Used > amount1Max) throw new Error("投入数量不足以覆盖计算出的流动性");
-    await approveToken(token, tokenAddress, tokenAmount);
-    await approveToken(quote, quoteAddress, quoteAmount);
-    const coder = ethers.AbiCoder.defaultAbiCoder();
-    const actions = ACTION_MINT_POSITION + ACTION_SETTLE_PAIR.slice(2);
-    const params = [
-      coder.encode(
-        ["tuple(address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks)","int24","int24","uint256","uint128","uint128","address","bytes"],
-        [key,ticks.lower,ticks.upper,amounts.liquidity,amount0Max,amount1Max,account,"0x"]
-      ),
-      coder.encode(["address","address"],[key.currency0,key.currency1])
-    ];
-    const unlockData = coder.encode(["bytes","bytes[]"],[actions,params]);
-    // Revalidate wallet/network and immutable contract binding after approvals, immediately before mint.
-    const activeNetwork = await provider.getNetwork();
-    if (activeNetwork.chainId !== 56n) throw new Error("钱包网络已变化，请切回 BNB Smart Chain 主网");
-    const activeAccount = ethers.getAddress(await signer.getAddress());
-    if (activeAccount.toLowerCase() !== account.toLowerCase()) throw new Error("钱包账户已变化，请重新连接并检查授权");
-    const [pmPoolManagerNow, hookPoolManagerNow] = await Promise.all([
-      pmRead.poolManager(),
-      hook.poolManager()
-    ]);
-    if (pmPoolManagerNow.toLowerCase() !== poolManagerAddress.toLowerCase() ||
-        hookPoolManagerNow.toLowerCase() !== poolManagerAddress.toLowerCase()) {
-      throw new Error("V4 合约绑定发生变化，已取消铸造");
+    if (tokenBalance < tokenAmount) {
+      throw new Error("当前钱包母狗余额不足：需要 100,000 枚，当前 " + ethers.formatUnits(tokenBalance, 18));
     }
-    setStatus("授权完成，正在提交建池流动性交易。请在钱包中确认。", "pending");
-    const tx = await pm.modifyLiquidities(unlockData, Math.floor(Date.now()/1000)+600);
-    const receipt = await tx.wait();
-    if (!receipt || receipt.status !== 1) throw new Error("添加流动性交易失败");
-    const transferIface = new ethers.Interface(["event Transfer(address indexed from,address indexed to,uint256 indexed tokenId)"]);
-    let mintedId;
-    for (const log of receipt.logs) {
-      if (log.address.toLowerCase() !== v4.positionManager.toLowerCase()) continue;
-      try {
-        const parsed = transferIface.parseLog(log);
-        if (parsed?.name === "Transfer" && parsed.args.from === ethers.ZeroAddress &&
-            parsed.args.to.toLowerCase() === account.toLowerCase()) {
-          mintedId = parsed.args.tokenId;
-          break;
+
+    let expectedToken = tokenAmount;
+    let expectedBnb = bnbAmount;
+    if (pairAddress !== ethers.ZeroAddress) {
+      const pair = new ethers.Contract(pairAddress, PAIR_ABI, provider);
+      const [reserves, token0, token1] = await Promise.all([pair.getReserves(), pair.token0(), pair.token1()]);
+      const a = ethers.getAddress(token0);
+      const b = ethers.getAddress(token1);
+      if (!([a, b].includes(tokenAddress) && [a, b].includes(wbnbAddress))) {
+        throw new Error("现有交易对的资产地址不匹配，拒绝操作");
+      }
+      const tokenIs0 = a === tokenAddress;
+      const reserveToken = tokenIs0 ? reserves[0] : reserves[1];
+      const reserveWbnb = tokenIs0 ? reserves[1] : reserves[0];
+      if ((reserveToken === 0n) !== (reserveWbnb === 0n)) {
+        throw new Error("现有池子储备异常（一侧为零），拒绝操作");
+      }
+      if (reserveToken > 0n && reserveWbnb > 0n) {
+        const bnbOptimal = tokenAmount * reserveWbnb / reserveToken;
+        if (bnbOptimal <= bnbAmount) {
+          expectedToken = tokenAmount;
+          expectedBnb = bnbOptimal;
+        } else {
+          expectedToken = bnbAmount * reserveToken / reserveWbnb;
+          expectedBnb = bnbAmount;
         }
-      } catch { /* Ignore non-ERC721 logs emitted by PositionManager. */ }
+        const tokenDeviation = (tokenAmount - expectedToken) * 10000n / tokenAmount;
+        const bnbDeviation = (bnbAmount - expectedBnb) * 10000n / bnbAmount;
+        if (tokenDeviation > 100n || bnbDeviation > 100n) {
+          throw new Error("已经存在有流动性的母狗/WBNB 池，当前池价与“10 元对应 10 万枚”的目标价格偏差超过 1%。为避免按错误价格加池，已停止。");
+        }
+      }
     }
-    if (mintedId === undefined) throw new Error("交易已确认，但未找到发给当前钱包的 LP NFT Transfer 事件");
-    const owner = await pm.ownerOf(mintedId);
-    if (owner.toLowerCase() !== account.toLowerCase()) throw new Error("交易已确认，但 LP NFT 所有者与当前钱包不一致");
-    const result = $("result");
-    result.replaceChildren();
-    const p = document.createElement("p");
-    p.textContent = "流动性创建成功： " + ts + "/" + qs + "；LP NFT #" + mintedId.toString();
-    const a = document.createElement("p");
-    a.textContent = "PoolId：" + poolId;
-    const txLine = document.createElement("p");
-    txLine.textContent = "交易哈希：" + tx.hash;
-    result.append(p,a,txLine);
-    const link = document.createElement("a");
-    link.href = (cfg.explorerUrl || "https://bscscan.com") + "/tx/" + tx.hash;
-    link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "查看交易 ↗";
-    result.append(link);
-    result.hidden = false;
-    setStatus("成功！PositionManager 已将 LP NFT 直接铸造给你的钱包，平台没有托管代币或 NFT。", "success");
+
+    const minToken = expectedToken * BigInt(10000 - SLIPPAGE_BPS) / 10000n;
+    const minBnb = expectedBnb * BigInt(10000 - SLIPPAGE_BPS) / 10000n;
+    const allowance = await token.allowance(account, routerAddress);
+    const feeData = await provider.getFeeData();
+    const gasPrice = feeData.maxFeePerGas ?? feeData.gasPrice;
+    if (gasPrice === null) throw new Error("无法读取 BNB 主网 Gas 价格");
+
+    let approvalGas = 0n;
+    if (allowance < tokenAmount) {
+      approvalGas = await token.approve.estimateGas(routerAddress, tokenAmount);
+    }
+    const approvalCost = approvalGas * gasPrice;
+    if (nativeBalance < bnbAmount + approvalCost * 120n / 100n + GAS_RESERVE) {
+      throw new Error(
+        "BNB 不足：加池需要 " + BNB_AMOUNT_TEXT + " BNB，另需授权/交易 Gas。当前余额 " +
+        ethers.formatEther(nativeBalance) + " BNB；请先补足后再执行。"
+      );
+    }
+
+    const poolState = pairAddress === ethers.ZeroAddress ? "尚无交易对，将由 Router 创建" : "检测到交易对，已读取储备并校验价格";
+    status("链上预检通过：" + name + "（" + symbol + "）。" + poolState + "。准备授权 100,000 枚母狗币。", "pending");
+
+    if (allowance < tokenAmount) {
+      const approveTx = await token.approve(routerAddress, tokenAmount);
+      status("请在 OKX 钱包确认母狗币授权。交易：" + approveTx.hash, "pending");
+      const approveReceipt = await approveTx.wait();
+      if (!approveReceipt || approveReceipt.status !== 1) throw new Error("母狗币授权交易失败");
+    }
+
+    const addGas = await router.addLiquidityETH.estimateGas(
+      tokenAddress, tokenAmount, minToken, minBnb, account, deadline,
+      { value: bnbAmount }
+    );
+    const latestBalance = await provider.getBalance(account);
+    const addCost = addGas * gasPrice;
+    if (latestBalance < bnbAmount + addCost * 120n / 100n) {
+      throw new Error("授权已完成，但剩余 BNB 不足以安全提交加池交易。请勿重复授权；当前授权额度为 100,000 枚。");
+    }
+
+    status("授权完成。即将向 PancakeSwap V2 添加 100,000 枚母狗 + " + BNB_AMOUNT_TEXT + " BNB，请在 OKX 确认第二笔交易。", "pending");
+    const pairBefore = pairAddress === ethers.ZeroAddress ? null : new ethers.Contract(pairAddress, PAIR_ABI, provider);
+    const lpBefore = pairBefore ? await pairBefore.balanceOf(account) : 0n;
+    const tx = await router.addLiquidityETH(
+      tokenAddress, tokenAmount, minToken, minBnb, account, deadline, { value: bnbAmount }
+    );
+    status("加池交易已提交：" + tx.hash + "，正在等待链上确认。", "pending");
+    const receipt = await tx.wait();
+    if (!receipt || receipt.status !== 1) throw new Error("加池交易未成功确认");
+
+    const finalPair = await factory.getPair(tokenAddress, wbnbAddress);
+    if (finalPair === ethers.ZeroAddress) throw new Error("交易成功上链，但未能读取 Pair 地址；请先检查交易，不要重复提交");
+    const pair = new ethers.Contract(finalPair, PAIR_ABI, provider);
+    const [reserves, token0, token1, lpAfter] = await Promise.all([
+      pair.getReserves(), pair.token0(), pair.token1(), pair.balanceOf(account)
+    ]);
+    const a = ethers.getAddress(token0);
+    const b = ethers.getAddress(token1);
+    const tokenIs0 = a === tokenAddress;
+    if (!([a, b].includes(tokenAddress) && [a, b].includes(wbnbAddress))) {
+      throw new Error("加池交易已确认，但 Pair 资产核验失败；请勿重试，先核对交易");
+    }
+    const reserveToken = tokenIs0 ? reserves[0] : reserves[1];
+    const reserveWbnb = tokenIs0 ? reserves[1] : reserves[0];
+    const lpMinted = lpAfter - lpBefore;
+    if (lpMinted <= 0n) throw new Error("交易已确认，但未检测到当前钱包 LP 余额增加；请勿重复提交");
+    setResult([
+      "流动性添加成功：" + ethers.formatUnits(expectedToken, 18) + " 母狗 / " + ethers.formatEther(expectedBnb) + " BNB（目标约 ¥10 BNB）",
+      "交易对：母狗 / WBNB",
+      "Pair 合约：" + finalPair,
+      "当前池储备：" + ethers.formatUnits(reserveToken, 18) + " 母狗 / " + ethers.formatEther(reserveWbnb) + " WBNB",
+      "LP 已发给当前钱包：" + ethers.formatEther(lpMinted)
+    ], tx.hash);
+    status("成功！PancakeSwap V2 流动性已上链，LP 代币直接归当前 OKX 钱包。", "success");
   } catch (error) {
-    setStatus(error?.shortMessage || error?.message || "创建流动性失败", "error");
+    status(error?.shortMessage || error?.reason || error?.message || "添加流动性失败", "error");
   } finally {
-    updateGate();
+    $("create-pool-button").disabled = !signer;
   }
 }
-$("connect-button").addEventListener("click", async()=>{try{await connect();}catch(e){setStatus(e.message||"连接钱包失败","error");}});
-$("liquidity-form").addEventListener("submit",createLiquidity);
-if (window.ethereum) {
-  window.ethereum.on?.("accountsChanged",()=>window.location.reload());
-  window.ethereum.on?.("chainChanged",()=>window.location.reload());
-}
-updateGate();
 
-const tokenFromUrl = new URLSearchParams(window.location.search).get("token");
-if (tokenFromUrl && ethers.isAddress(tokenFromUrl)) $("token-address").value = ethers.getAddress(tokenFromUrl);
+$("token-address").value = TOKEN_ADDRESS;
+$("token-amount").value = TOKEN_AMOUNT_TEXT;
+$("quote-address").value = WBNB_ADDRESS;
+$("quote-amount").value = BNB_AMOUNT_TEXT;
+$("token-amount").readOnly = true;
+$("quote-amount").readOnly = true;
+$("initial-price").value = "0.00000003327";
+$("initial-price").readOnly = true;
+$("connect-button").addEventListener("click", async () => {
+  try { await connect(); status("钱包连接成功，准备检查链上余额。", "success"); }
+  catch (error) { status(error?.message || "钱包连接失败", "error"); }
+});
+$("liquidity-form").addEventListener("submit", addLiquidity);
+if (window.ethereum) {
+  window.ethereum.on?.("accountsChanged", () => window.location.reload());
+  window.ethereum.on?.("chainChanged", () => window.location.reload());
+}
+$("network-gate").textContent = "BNB Smart Chain 主网 · PancakeSwap V2 · 目标投入 100,000 母狗 + " + BNB_AMOUNT_TEXT + " BNB（按 BNB≈¥" + BNB_CNY_REFERENCE + "估算）。实际金额以提交时市场价格为准。";
+$("create-pool-button").textContent = "连接钱包后自动加池";
