@@ -36,14 +36,14 @@ jobs:
         with:
           version: stable
 
-      - name: Build TokenFactory V2 artifact
+      - name: Build direct LaunchToken deployment artifact
         run: |
           forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-commit
-          forge build src/factory/TokenFactory.sol
-          artifact="$(find out -type f -name 'TokenFactory.json' -print -quit)"
+          forge build src/token/LaunchToken.sol
+          artifact="$(find out -type f -name 'LaunchToken.json' -print -quit)"
           test -n "$artifact"
-          cp "$artifact" frontend/TokenFactory.json
-          node -e "const a=require('./frontend/TokenFactory.json'); if(!Array.isArray(a.abi)||!a.bytecode?.object) process.exit(1); console.log('V2 TokenFactory ABI and bytecode verified')"
+          cp "$artifact" frontend/LaunchToken.json
+          node -e "const a=require('./frontend/LaunchToken.json'); if(!Array.isArray(a.abi)||!a.bytecode?.object) process.exit(1); console.log('LaunchToken ABI and bytecode verified')"
 
       - name: Validate website and browser deployment script
         run: |
