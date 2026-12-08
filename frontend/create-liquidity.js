@@ -1,9 +1,5 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
 
-const TOKEN_ADDRESS = "0xe188F5ed98436003bDF3710437aAc805352FE4D5";
-const EXPECTED_WALLET = "0xe25e5848139d32c386ded3a99cbbe81606c4fd35";
-const DEFAULT_TOKEN_AMOUNT = "100000";
-const bnbAmountText = "0.003327";
 const BNB_CNY_REFERENCE = 3005.88;
 const ROUTER_ADDRESS = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
 const FACTORY_ADDRESS = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
@@ -67,9 +63,6 @@ async function connect() {
   provider = new ethers.BrowserProvider(window.ethereum);
   signer = await provider.getSigner();
   account = ethers.getAddress(await signer.getAddress());
-  if (account.toLowerCase() !== EXPECTED_WALLET.toLowerCase()) {
-    throw new Error("当前钱包不是母狗币部署钱包，请在 OKX 切换到 " + EXPECTED_WALLET);
-  }
   $("wallet-status").textContent = "已连接：" + short(account);
   $("connect-button").textContent = "钱包已连接";
   $("create-pool-button").disabled = false;
@@ -96,9 +89,6 @@ async function ensureBsc() {
     signer = await provider.getSigner();
     account = ethers.getAddress(await signer.getAddress());
   }
-  if (account.toLowerCase() !== EXPECTED_WALLET.toLowerCase()) {
-    throw new Error("当前钱包不是母狗币部署钱包，请在 OKX 切换到 " + EXPECTED_WALLET);
-  }
   network = await provider.getNetwork();
   if (network.chainId !== 56n) throw new Error("请切换到 BNB Smart Chain 主网（Chain ID 56）");
 }
@@ -118,8 +108,8 @@ async function addLiquidity(event) {
     const bnbAmountText = $("quote-amount").value.trim();
     if (!/^\d+(\.\d{1,18})?$/.test(tokenAmountText) || Number(tokenAmountText) <= 0) throw new Error("代币数量必须大于 0，最多 18 位小数");
     if (!/^\d+(\.\d{1,18})?$/.test(bnbAmountText) || Number(bnbAmountText) <= 0) throw new Error("BNB 数量必须大于 0，最多 18 位小数");
-    const tokenAmount = ethers.parseUnits(tokenAmountText, 18);
     const bnbAmount = ethers.parseEther(bnbAmountText);
+    if (tokenAddress.toLowerCase() === wbnbAddress.toLowerCase()) throw new Error("代币地址不能填写 WBNB 地址");
     const deadline = Math.floor(Date.now() / 1000) + 10 * 60;
 
     const [tokenCode, routerCode, factoryCode, wbnbCode] = await Promise.all([
@@ -139,14 +129,18 @@ async function addLiquidity(event) {
         token.balanceOf(account), provider.getBalance(account),
         router.factory(), router.WETH(), factory.getPair(tokenAddress, wbnbAddress)
       ]);
-    if (Number(decimals) !== 18 || supply !== ethers.parseUnits("2400000", 18)) {
-      throw new Error("代币参数与已部署的母狗币不匹配，拒绝操作");
+    const tokenDecimals = Number(decimals);
+    if (!Number.isInteger(tokenDecimals) || tokenDecimals < 0 || tokenDecimals > 36) {
+      throw new Error("代币 decimals 参数异常（支持 0–36），拒绝操作");
     }
+    const fraction = tokenAmountText.split(".")[1] || "";
+    if (fraction.length > tokenDecimals) throw new Error("代币数量的小数位不能超过该代币精度：" + tokenDecimals);
+    const tokenAmount = ethers.parseUnits(tokenAmountText, tokenDecimals);
     if (ethers.getAddress(routerFactory) !== factoryAddress || ethers.getAddress(routerWbnb) !== wbnbAddress) {
       throw new Error("PancakeSwap Router 的 Factory/WBNB 校验失败");
     }
     if (tokenBalance < tokenAmount) {
-      throw new Error("当前钱包母狗余额不足：需要 " + tokenAmountText + " 枚，当前 " + ethers.formatUnits(tokenBalance, 18));
+      throw new Error("当前钱包代币余额不足：需要 " + tokenAmountText + " 枚，当前 " + ethers.formatUnits(tokenBalance, tokenDecimals));
     }
 
     let expectedToken = tokenAmount;
@@ -177,7 +171,7 @@ async function addLiquidity(event) {
         const tokenDeviation = (tokenAmount - expectedToken) * 10000n / tokenAmount;
         const bnbDeviation = (bnbAmount - expectedBnb) * 10000n / bnbAmount;
         if (tokenDeviation > 100n || bnbDeviation > 100n) {
-          throw new Error("已经存在有流动性的母狗/WBNB 池，当前池价与本次输入金额的比例偏差超过 1%。为避免按错误价格加池，已停止。");
+          throw new Error("已经存在有流动性的代币/WBNB 池，当前池价与本次输入金额的比例偏差超过 1%。为避免按错误价格加池，已停止。");
         }
       }
     }
@@ -202,11 +196,11 @@ async function addLiquidity(event) {
     }
 
     const poolState = pairAddress === ethers.ZeroAddress ? "尚无交易对，将由 Router 创建" : "检测到交易对，已读取储备并校验价格";
-    status("链上预检通过：" + name + "（" + symbol + "）。" + poolState + "。准备授权 输入数量的代币。", "pending");
+    status("链上预检通过：" + name + "（" + symbol + "）。" + poolState + "。准备授权代币。", "pending");
 
     if (allowance < tokenAmount) {
       const approveTx = await token.approve(routerAddress, tokenAmount);
-      status("请在 OKX 钱包确认母狗币授权。交易：" + approveTx.hash, "pending");
+      status("请在 OKX 钱包确认代币授权。交易：" + approveTx.hash, "pending");
       const approveReceipt = await approveTx.wait();
       if (!approveReceipt || approveReceipt.status !== 1) throw new Error("母狗币授权交易失败");
     }
@@ -218,7 +212,7 @@ async function addLiquidity(event) {
     const latestBalance = await provider.getBalance(account);
     const addCost = addGas * gasPrice;
     if (latestBalance < bnbAmount + addCost * 120n / 100n) {
-      throw new Error("授权已完成，但剩余 BNB 不足以安全提交加池交易。请勿重复授权；当前授权额度为 输入数量的代币。");
+      throw new Error("授权已完成，但剩余 BNB 不足以安全提交加池交易。请勿重复授权；当前授权额度已生效。");
     }
 
     status("授权完成。即将向 PancakeSwap V2 添加 " + tokenAmountText + " 枚代币 + " + bnbAmountText + " BNB，请在 OKX 确认第二笔交易。", "pending");
@@ -248,10 +242,10 @@ async function addLiquidity(event) {
     const lpMinted = lpAfter - lpBefore;
     if (lpMinted <= 0n) throw new Error("交易已确认，但未检测到当前钱包 LP 余额增加；请勿重复提交");
     setResult([
-      "流动性添加成功：" + ethers.formatUnits(expectedToken, 18) + " 母狗 / " + ethers.formatEther(expectedBnb) + " BNB（目标约 ¥10 BNB）",
-      "交易对：母狗 / WBNB",
+      "流动性添加成功：" + ethers.formatUnits(expectedToken, tokenDecimals) + " " + symbol + " / " + ethers.formatEther(expectedBnb) + " BNB",
+      "交易对：" + symbol + " / WBNB",
       "Pair 合约：" + finalPair,
-      "当前池储备：" + ethers.formatUnits(reserveToken, 18) + " 母狗 / " + ethers.formatEther(reserveWbnb) + " WBNB",
+      "当前池储备：" + ethers.formatUnits(reserveToken, tokenDecimals) + " " + symbol + " / " + ethers.formatEther(reserveWbnb) + " WBNB",
       "LP 已发给当前钱包：" + ethers.formatEther(lpMinted)
     ], tx.hash);
     status("成功！PancakeSwap V2 流动性已上链，LP 代币直接归当前 OKX 钱包。", "success");
@@ -262,10 +256,7 @@ async function addLiquidity(event) {
   }
 }
 
-$("token-address").value = TOKEN_ADDRESS;
-$("token-amount").value = DEFAULT_TOKEN_AMOUNT;
 $("quote-address").value = WBNB_ADDRESS;
-$("quote-amount").value = bnbAmountText;
 $("initial-price").readOnly = true;
 function updateInitialPrice() {
   const token = Number($("token-amount").value);
