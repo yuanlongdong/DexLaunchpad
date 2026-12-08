@@ -255,6 +255,49 @@ async function addLiquidity(event) {
   }
 }
 
+
+let metadataRequestId = 0;
+async function loadTokenMetadata() {
+  const requestId = ++metadataRequestId;
+  const input = $("token-address").value.trim();
+  const info = $("token-metadata");
+  const title = $("token-display-name");
+  if (!input) {
+    info.textContent = "输入代币合约地址后，将自动读取代币名称、符号和精度。";
+    title.textContent = "添加代币";
+    return;
+  }
+  if (!ethers.isAddress(input) || input === ethers.ZeroAddress) {
+    info.textContent = "请输入有效的 BSC 代币合约地址。";
+    title.textContent = "添加代币";
+    return;
+  }
+  info.textContent = "正在读取链上代币信息…";
+  try {
+    const readProvider = provider || new ethers.JsonRpcProvider("https://bsc-dataseed.bnbchain.org");
+    const code = await readProvider.getCode(input);
+    if (code === "0x") throw new Error("该地址不是有效的合约地址");
+    const readToken = new ethers.Contract(input, [
+      "function name() view returns (string)",
+      "function symbol() view returns (string)",
+      "function decimals() view returns (uint8)"
+    ], readProvider);
+    const [name, symbol, decimals] = await Promise.all([
+      readToken.name(), readToken.symbol(), readToken.decimals()
+    ]);
+    if (requestId !== metadataRequestId) return;
+    const label = name + "（" + symbol + "）";
+    title.textContent = name;
+    info.textContent = "已识别：" + label + " · 精度 " + decimals + " 位";
+  } catch (error) {
+    if (requestId !== metadataRequestId) return;
+    title.textContent = "添加代币";
+    info.textContent = "读取代币信息失败：" + (error?.shortMessage || error?.reason || error?.message || "请检查地址和网络");
+  }
+}
+$("token-address").addEventListener("change", loadTokenMetadata);
+$("token-address").addEventListener("blur", loadTokenMetadata);
+
 $("quote-address").value = WBNB_ADDRESS;
 $("initial-price").readOnly = true;
 function updateInitialPrice() {
