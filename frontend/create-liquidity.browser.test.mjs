@@ -25,8 +25,7 @@ const server = http.createServer(async (req, res) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const address = server.address();
 const browser = await chromium.launch({headless:true});
-const expectedWallet = "0xe25e5848139d32c386ded3a99cbbe81606c4fd35";
-const wrongWallet = "0xf5490000000000000000000000000000000090dc";
+const testWallet = "0xf5490000000000000000000000000000000090dc";
 const tokenAddress = "0xe188F5ed98436003bDF3710437aAc805352FE4D5";
 const routerAddress = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
 const factoryAddress = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
@@ -55,11 +54,12 @@ function mockEthers() {
         async getBalance(){return 1000000000000000000n;}
         async getFeeData(){return {gasPrice:1000000000n,maxFeePerGas:null};}
       },
+      JsonRpcProvider:class{async getCode(){return "0x6001";}},
       Contract:class{
         constructor(address){this.address=address.toLowerCase();
           if(this.address===token.toLowerCase()){
-            this.name=async()=>"母狗";this.symbol=async()=>"母狗";this.decimals=async()=>18n;
-            this.totalSupply=async()=>2400000n*10n**18n;this.balanceOf=async()=>amount;
+            this.name=async()=>"Sample Asset";this.symbol=async()=>"SAMP";this.decimals=async()=>18n;
+            this.totalSupply=async()=>5000000n*10n**18n;this.balanceOf=async()=>window.__tokenBalance ?? amount;
             this.allowance=async()=>amount;
           } else if(this.address===router.toLowerCase()){
             this.factory=async()=>factory;this.WETH=async()=>wbnb;
@@ -77,7 +77,7 @@ function mockEthers() {
     };
   `;
 }
-async function configure(page, wallet=expectedWallet) {
+async function configure(page, wallet=testWallet) {
   await page.route("https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm", route =>
     route.fulfill({status:200,contentType:"text/javascript",body:mockEthers()}));
   await page.addInitScript((wallet) => {
@@ -90,29 +90,37 @@ async function configure(page, wallet=expectedWallet) {
 }
 const base="http://127.0.0.1:"+address.port+"/frontend/create-liquidity.html";
 try {
-  const wrong=await browser.newPage();
-  await configure(wrong,wrongWallet);
-  await wrong.goto(base);
-  await wrong.getByRole("button",{name:"连接 OKX 钱包"}).click();
-  await wrong.waitForFunction(()=>document.querySelector("#status")?.dataset.kind==="error");
-  assert.match(await wrong.locator("#status").textContent(),/不是母狗币部署钱包/);
-  await wrong.close();
-
   const success=await browser.newPage();
-  await configure(success);
+  await configure(success,testWallet);
   await success.goto(base);
+  await success.locator("#token-address").fill(tokenAddress);
+  await success.locator("#token-address").blur();
+  await success.waitForFunction(()=>document.querySelector("#token-metadata")?.textContent.includes("SAMP"));
+  assert.equal(await success.locator("#token-display-name").textContent(),"Sample Asset");
   await success.getByRole("button",{name:"连接 OKX 钱包"}).click();
   assert.equal(await success.locator("#create-pool-button").isDisabled(),false);
   await success.locator("#create-pool-button").click();
   await success.waitForFunction(()=>document.querySelector("#status")?.dataset.kind==="success");
   assert.match(await success.locator("#status").textContent(),/流动性已上链/);
-  assert.match(await success.locator("#result").textContent(),/母狗 \/ WBNB/);
+  assert.match(await success.locator("#result").textContent(),/SAMP \/ WBNB/);
   assert.match(await success.locator("#result a").getAttribute("href"),/bscscan.com\/tx/);
   assert.equal(await success.locator("#token-amount").inputValue(),"100000");
   assert.equal(await success.locator("#quote-amount").inputValue(),"0.003327");
   await success.close();
 
-  console.log("PancakeSwap V2 liquidity browser tests passed: wallet restriction, fixed liquidity amounts, pair verification, LP balance verification, and transaction link.");
+  const insufficient=await browser.newPage();
+  await configure(insufficient,testWallet);
+  await insufficient.addInitScript(()=>{window.__tokenBalance=0n;});
+  await insufficient.goto(base);
+  await insufficient.locator("#token-address").fill(tokenAddress);
+  await insufficient.locator("#token-address").blur();
+  await insufficient.getByRole("button",{name:"连接 OKX 钱包"}).click();
+  await insufficient.locator("#create-pool-button").click();
+  await insufficient.waitForFunction(()=>document.querySelector("#status")?.dataset.kind==="error");
+  assert.match(await insufficient.locator("#status").textContent(),/SAMP/);
+  assert.match(await insufficient.locator("#status").textContent(),/当前 0 SAMP/);
+  await insufficient.close();
+  console.log("PancakeSwap V2 liquidity browser tests passed: generic token metadata, arbitrary wallet, dynamic insufficient-balance message, pair verification, LP balance verification, and transaction link.");
 } finally {
   await browser.close();
   await new Promise(resolve=>server.close(resolve));
