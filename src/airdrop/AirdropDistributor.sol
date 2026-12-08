@@ -19,18 +19,9 @@ contract AirdropDistributor is ReentrancyGuard {
     error ZeroRecipient(uint256 index);
     error ZeroAmount(uint256 index);
 
-    event AirdropExecuted(
-        address indexed token,
-        address indexed sender,
-        uint256 recipientCount,
-        uint256 totalAmount
-    );
+    event AirdropExecuted(address indexed token, address indexed sender, uint256 recipientCount, uint256 totalAmount);
 
-    function airdrop(
-        IERC20 token,
-        address[] calldata recipients,
-        uint256[] calldata amounts
-    ) external nonReentrant {
+    function airdrop(IERC20 token, address[] calldata recipients, uint256[] calldata amounts) external nonReentrant {
         if (address(token).code.length == 0) revert InvalidToken();
         if (recipients.length == 0 || recipients.length != amounts.length) {
             revert InvalidArrayLength();
