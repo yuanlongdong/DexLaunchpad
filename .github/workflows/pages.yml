@@ -39,13 +39,35 @@ jobs:
           forge install OpenZeppelin/openzeppelin-contracts@v5.2.0 --no-commit
           forge install foundry-rs/forge-std@v1.9.6 --no-commit
 
-      - name: Build TokenFactory artifact
+      - name: Build deployment artifacts
         run: |
-          forge build src/factory/TokenFactory.sol
-          artifact="$(find out -type f -path '*/TokenFactory.json' -print -quit)"
-          test -n "$artifact"
-          cp "$artifact" frontend/TokenFactory.json
-          node -e "const a=require('./frontend/TokenFactory.json'); if(!Array.isArray(a.abi)||!a.bytecode?.object) process.exit(1); console.log('TokenFactory artifact verified')"
+          forge build
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          function walk(dir) {
+            return fs.readdirSync(dir, {withFileTypes:true}).flatMap(e => {
+              const p=path.join(dir,e.name);
+              return e.isDirectory()?walk(p):[p];
+            });
+          }
+          const files=walk('out');
+          function artifact(name) {
+            const matches=files.filter(p=>path.basename(p)===name+'.json' && !p.includes('/build-info/'));
+            if(matches.length!==1) throw new Error(name+' artifact count: '+matches.length);
+            const a=JSON.parse(fs.readFileSync(matches[0],'utf8'));
+            const bytecode=a.bytecode?.object;
+            if(!Array.isArray(a.abi)||typeof bytecode!=='string'||!bytecode||bytecode==='0x')
+              throw new Error('Invalid deployment artifact: '+name);
+            return {abi:a.abi,bytecode:bytecode.startsWith('0x')?bytecode:'0x'+bytecode};
+          }
+          const token=artifact('TokenFactory');
+          fs.writeFileSync('frontend/TokenFactory.json',JSON.stringify(token));
+          const names=['PoolManager','StateView','PositionDescriptor','PositionManager','Create2Deployer','DexLaunchpadHook'];
+          const bundle=Object.fromEntries(names.map(n=>[n,artifact(n)]));
+          fs.writeFileSync('frontend/V4TestnetArtifacts.json',JSON.stringify(bundle));
+          console.log('TokenFactory and V4 testnet deployment artifacts verified');
+          NODE
 
       - name: Prepare static site
         run: |
