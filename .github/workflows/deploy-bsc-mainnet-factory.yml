@@ -37,6 +37,9 @@ jobs:
           set -euo pipefail
           test -n "$DEPLOYER_PRIVATE_KEY" || { echo "::error::Missing DEPLOYER_PRIVATE_KEY repository secret"; exit 1; }
           test -n "$BSC_MAINNET_RPC_URL" || { echo "::error::Missing BSC_MAINNET_RPC_URL repository secret"; exit 1; }
+          KEY_HEX="${DEPLOYER_PRIVATE_KEY#0x}"
+          [[ "$KEY_HEX" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::DEPLOYER_PRIVATE_KEY must contain exactly 32 bytes of hex (optional 0x prefix)"; exit 1; }
+          echo "DEPLOYER_PRIVATE_KEY=0x$KEY_HEX" >> "$GITHUB_ENV"
           [[ "$CREATION_FEE_WEI" =~ ^[0-9]+$ ]] || { echo "::error::creation_fee_wei must be an integer"; exit 1; }
           test "$OWNER" != "$TREASURY"
           echo "Owner and Treasury configuration validated."
