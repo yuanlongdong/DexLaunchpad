@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#07110f">
-  <title>DexLaunchpad · 添加母狗币流动性</title>
+  <title>DexLaunchpad · 添加代币流动性</title>
   <link rel="stylesheet" href="./create-token.css">
   <script type="module" src="./create-liquidity.js?v=pancake-v2-dog-1"></script>
 </head>
@@ -16,13 +16,13 @@
     </header>
     <section class="hero">
       <p class="eyebrow"><span></span> PROJECT LAUNCH / STEP 02</p>
-      <h1>母狗币，<em>添加初始流动性。</em></h1>
+      <h1>添加代币，<em>创建初始流动性。</em></h1>
       <p class="subtitle">复用 PIPU 项目已采用的 PancakeSwap V2 Router02 加池流程。LP 代币直接发给你的 OKX 钱包。</p>
       <div class="progress-track" aria-label="项目启动流程"><span class="progress-active"></span><span class="progress-active"></span><span></span></div>
       <div class="progress-labels"><b>代币部署</b><b>添加流动性</b><span>开放交易</span></div>
     </section>
     <section class="panel">
-      <div class="panel-heading"><div><span class="panel-kicker">PANCAKESWAP V2 / BSC MAINNET</span><h2>加池参数</h2><p>参数已按你的要求固定，页面会先核验钱包余额、代币和池子状态。</p></div><span class="step">02 / LIQUIDITY</span></div>
+      <div class="panel-heading"><div><span class="panel-kicker">PANCAKESWAP V2 / BSC MAINNET</span><h2>加池参数</h2><p>填写任意支持的 BSC ERC-20 代币合约地址及投入数量，页面会先核验钱包余额、代币精度和池子状态。</p></div><span class="step">02 / LIQUIDITY</span></div>
       <form id="liquidity-form">
         <label>代币合约地址<input id="token-address" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="输入 BSC 代币合约地址" required></label>
         <label>配对资产（WBNB）合约地址<input id="quote-address" readonly></label>
@@ -30,8 +30,8 @@
           <label>投入代币数量<input id="token-amount" type="text" inputmode="decimal" autocomplete="off" value="100000" required></label>
           <label>投入 BNB<input id="quote-amount" type="text" inputmode="decimal" autocomplete="off" value="0.003327" required></label>
         </div>
-        <label>初始价格（WBNB / 母狗）<input id="initial-price" readonly></label>
-        <div class="fee-row"><span>目标投入</span><strong>100,000 母狗 + 约 ¥10 BNB</strong></div>
+        <label>初始价格（WBNB / 代币）<input id="initial-price" readonly></label>
+        <div class="fee-row"><span>提示</span><strong>按输入的代币数量与 BNB 数量计算初始价格</strong></div>
         <button class="primary" id="create-pool-button" type="submit" disabled>连接钱包后自动加池</button>
       </form>
       <div class="wallet-row"><button class="secondary" id="connect-button" type="button">连接 OKX 钱包</button><span id="wallet-status">尚未连接钱包</span></div>
@@ -40,7 +40,7 @@
     </section>
     <section class="notice">
       <strong>安全说明</strong>
-      <p>网络固定为 BNB Smart Chain 主网（Chain ID 56）。流程先授权恰好 100,000 枚母狗币，再调用 PancakeSwap V2 Router02 创建/添加母狗-WBNB 流动性。滑点保护 0.5%，LP 代币接收地址为当前连接钱包。页面不会读取私钥。</p>
+      <p>网络固定为 BNB Smart Chain 主网（Chain ID 56）。流程按输入的代币数量进行授权，再调用 PancakeSwap V2 Router02 创建/添加代币-WBNB 流动性。滑点保护 0.5%，LP 代币接收地址为当前连接钱包。页面不会读取私钥。</p>
     </section>
     <section class="notice">
       <strong>金额说明</strong>
