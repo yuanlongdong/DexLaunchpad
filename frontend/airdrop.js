@@ -10,8 +10,7 @@ function getWallet(){const p=window.okxwallet||window.ethereum;if(!p?.request)th
 async function ensureChain(){let c=await wallet.request({method:"eth_chainId"});if(String(c).toLowerCase()!==cfg.chainHex){await wallet.request({method:"wallet_switchEthereumChain",params:[{chainId:cfg.chainHex}]});}if((await provider.getNetwork()).chainId!==BigInt(cfg.chainId))throw Error("请切换到 BNB Smart Chain 主网");}
 async function connect(){wallet=getWallet();await wallet.request({method:"eth_requestAccounts"});provider=new ethers.BrowserProvider(wallet);await ensureChain();signer=await provider.getSigner();account=ethers.getAddress(await signer.getAddress());$("wallet-status").textContent="已连接 "+short(account)+" · BSC 主网";$("connect-button").textContent="钱包已连接";updateReady();}
 function parseCsv(text){
- const lines=text.replace(/^\uFEFF/,"").split(/\r?
-/).map(x=>x.trim()).filter(Boolean);
+ const lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(!lines.length)throw Error("CSV 内容为空");
  const parseLine=line=>{const out=[];let v="",quoted=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(quoted&&line[i+1]==='"'){v+='"';i++;}else quoted=!quoted;}else if(c===","&&!quoted){out.push(v.trim());v="";}else v+=c;}if(quoted)throw Error("CSV 存在未闭合的引号");out.push(v.trim());return out;};
  let data=lines.map(parseLine);if(data[0].length>=2&&/^(address|wallet|recipient)$/i.test(data[0][0])&&/^(amount|数量)$/i.test(data[0][1]))data=data.slice(1);
