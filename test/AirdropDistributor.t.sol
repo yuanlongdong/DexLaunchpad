@@ -15,6 +15,7 @@ contract FeeOnTransferToken is ERC20 {
     constructor() ERC20("Fee Token", "FEE") {
         _mint(msg.sender, 1000 ether);
     }
+
     function _update(address from, address to, uint256 value) internal override {
         if (from != address(0) && to != address(0)) {
             uint256 fee = value / 100;
