@@ -11,7 +11,7 @@ contract AirdropTestToken is ERC20 {
     }
 }
 
-contract AirdropDistributorTest is Test {
+contract FeeOnTransferToken is ERC20 {\n    constructor() ERC20("Fee Token", "FEE") { _mint(msg.sender, 1000 ether); }\n    function _update(address from, address to, uint256 value) internal override {\n        if (from != address(0) && to != address(0)) {\n            uint256 fee = value / 100;\n            super._update(from, address(0), fee);\n            super._update(from, to, value - fee);\n        } else { super._update(from, to, value); }\n    }\n}\n\ncontract AirdropDistributorTest is Test {
     AirdropDistributor internal distributor;
     AirdropTestToken internal token;
     address internal alice = address(0xA11CE);
@@ -72,7 +72,7 @@ contract AirdropDistributorTest is Test {
         distributor.airdrop(token, recipients, amounts);
     }
 
-    function testRevertsWhenAllowanceInsufficientAndTransfersNothing() public {
+    function testRejectsDuplicateRecipient() public {\n        address[] memory recipients = new address[](2);\n        recipients[0] = alice;\n        recipients[1] = alice;\n        uint256[] memory amounts = new uint256[](2);\n        amounts[0] = 1;\n        amounts[1] = 1;\n        vm.expectRevert(abi.encodeWithSelector(AirdropDistributor.DuplicateRecipient.selector, 1));\n        distributor.airdrop(token, recipients, amounts);\n    }\n\n    function testRejectsFeeOnTransferToken() public {\n        FeeOnTransferToken feeToken = new FeeOnTransferToken();\n        feeToken.approve(address(distributor), 10 ether);\n        address[] memory recipients = new address[](1);\n        recipients[0] = alice;\n        uint256[] memory amounts = new uint256[](1);\n        amounts[0] = 10 ether;\n        vm.expectRevert(abi.encodeWithSelector(AirdropDistributor.InexactTransfer.selector, alice, 10 ether, 9.9 ether));\n        distributor.airdrop(feeToken, recipients, amounts);\n        assertEq(feeToken.balanceOf(alice), 0);\n    }\n\n    function testRevertsWhenAllowanceInsufficientAndTransfersNothing() public {
         token.approve(address(distributor), 1 ether);
         address[] memory recipients = new address[](2);
         recipients[0] = alice;
