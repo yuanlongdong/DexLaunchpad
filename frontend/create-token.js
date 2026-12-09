@@ -2,7 +2,6 @@ import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
 const $ = (id) => document.getElementById(id);
 const MAINNET_ID = 56n, MAINNET_HEX = "0x38";
 const RPC = "https://bsc-dataseed.bnbchain.org";
-const EXPECTED = "0xe25e5848139d32c386ded3a99cbbe81606c4fd35";
 const UINT256_MAX = (1n << 256n) - 1n;
 let wallet, provider, signer, account, artifact;
 document.querySelector(".network").textContent = "BNB Smart Chain 主网";
@@ -48,12 +47,11 @@ async function connectWallet() {
   wallet=getWallet(); await wallet.request({method:"eth_requestAccounts"});
   provider=new ethers.BrowserProvider(wallet); await ensureMainnet();
   signer=await provider.getSigner(); account=ethers.getAddress(await signer.getAddress());
-  if(account.toLowerCase()!==EXPECTED.toLowerCase()) { signer=undefined; throw new Error("当前钱包 "+account+" 不是已确认的部署钱包 "+EXPECTED+"，请切换 OKX 账户"); }
   window.DEX_LAUNCHPAD_WALLET={provider,signer,account};
   $("wallet-status").textContent="已连接："+shortAddress(account);
   $("connect-button").textContent="钱包已连接";
   $("create-button").disabled=false; $("create-button").textContent="直接部署代币";
-  status("已连接 BNB 主网。无需 Factory，可以直接部署代币。","success");
+  status("已连接 BNB 主网。当前钱包可以直接部署自定义代币。","success");
 }
 async function deploy(event) {
   event.preventDefault(); $("create-button").disabled=true; $("result").hidden=true;
