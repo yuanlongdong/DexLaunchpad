@@ -65,7 +65,7 @@ $("connect-button").addEventListener("click",()=>connect().then(()=>status("钱�
 $("validate-button").addEventListener("click",()=>validate().catch(e=>status(e.message,"error")));
 $("airdrop-button").addEventListener("click",execute);
 $("clear-button").addEventListener("click",()=>{$("csv-data").value="";rows=[];total=0n;valid=false;$("preview-body").innerHTML='<tr><td colspan="4">导入 CSV 后点击“校验并预览”。</td></tr>';$("summary").hidden=true;updateReady();status("名单已清空。");});
-$("csv-file").addEventListener("change",async e=>{const f=e.target.files?.[0];if(f)$("csv-data").value=await f.text();valid=false;updateReady();});
+$("csv-file").addEventListener("change",async e=>{const f=e.target.files?.[0];if(f)$("csv-data").value=await f.text();valid=false;updateReady();});\n$("csv-data").addEventListener("input",()=>{valid=false;updateReady();status("名单已修改，请重新校验。","pending");});\nwindow.addEventListener("load",()=>{const p=window.okxwallet||window.ethereum;if(!p?.on)return;p.on("accountsChanged",()=>{signer=undefined;account=undefined;valid=false;$("wallet-status").textContent="钱包账户已变化，请重新连接并校验";updateReady();});p.on("chainChanged",()=>{signer=undefined;valid=false;$("wallet-status").textContent="网络已变化，请重新连接并校验";updateReady();});});
 $("token-address").addEventListener("input",()=>{valid=false;updateReady();});
 $("download-template").href="data:text/csv;charset=utf-8,%EF%BB%BFaddress%2Camount%0A0x1111111111111111111111111111111111111111%2C100%0A";
 updateReady();
