@@ -17,7 +17,9 @@ contract AirdropDistributor is ReentrancyGuard {
     error InvalidArrayLength();
     error TooManyRecipients(uint256 supplied, uint256 maximum);
     error ZeroRecipient(uint256 index);
-    error ZeroAmount(uint256 index);\n    error DuplicateRecipient(uint256 index);\n    error InexactTransfer(address recipient, uint256 expected, uint256 received);
+    error ZeroAmount(uint256 index);
+    error DuplicateRecipient(uint256 index);
+    error InexactTransfer(address recipient, uint256 expected, uint256 received);
 
     event AirdropExecuted(address indexed token, address indexed sender, uint256 recipientCount, uint256 totalAmount);
 
