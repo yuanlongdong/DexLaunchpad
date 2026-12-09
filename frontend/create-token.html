@@ -24,12 +24,12 @@
     </section>
     <section class="panel" id="create-panel">
       <div class="panel-heading">
-        <div><span class="panel-kicker">TOKEN CONFIGURATION</span><h2>填写代币信息</h2><p>直接部署 LaunchToken；总量固定，全部供应量铸造至当前钱包。</p></div>
+        <div><span class="panel-kicker">TOKEN CONFIGURATION</span><h2>填写你的代币信息</h2><p>直接部署 LaunchToken；总量固定，全部供应量铸造至当前钱包。</p></div>
         <span class="step">STEP 01</span>
       </div>
       <form id="create-form">
-        <label>代币名称<input id="token-name" maxlength="64" value="母狗" required></label>
-        <label>代币符号<input id="token-symbol" maxlength="16" value="母狗" required></label>
+        <label>代币名称<input id="token-name" maxlength="64" placeholder="例如：Optimus" required></label>
+        <label>代币符号<input id="token-symbol" maxlength="16" placeholder="例如：OPT" required></label>
         <div class="field-row">
           <label>发行总量<input id="token-supply" inputmode="numeric" type="text" pattern="[0-9]+" min="1" value="2400000" required></label>
           <label>小数位数<select id="token-decimals"><option selected>18</option><option>9</option><option>6</option><option>0</option></select></label>
