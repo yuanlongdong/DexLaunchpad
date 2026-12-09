@@ -17,7 +17,7 @@ contract AirdropDistributor is ReentrancyGuard {
     error InvalidArrayLength();
     error TooManyRecipients(uint256 supplied, uint256 maximum);
     error ZeroRecipient(uint256 index);
-    error ZeroAmount(uint256 index);
+    error ZeroAmount(uint256 index);\n    error DuplicateRecipient(uint256 index);\n    error InexactTransfer(address recipient, uint256 expected, uint256 received);
 
     event AirdropExecuted(address indexed token, address indexed sender, uint256 recipientCount, uint256 totalAmount);
 
@@ -34,11 +34,19 @@ contract AirdropDistributor is ReentrancyGuard {
         for (uint256 i; i < recipients.length; ++i) {
             if (recipients[i] == address(0)) revert ZeroRecipient(i);
             if (amounts[i] == 0) revert ZeroAmount(i);
+            for (uint256 j; j < i; ++j) {
+                if (recipients[j] == recipients[i]) revert DuplicateRecipient(i);
+            }
             total += amounts[i];
         }
 
         for (uint256 i; i < recipients.length; ++i) {
+            uint256 balanceBefore = token.balanceOf(recipients[i]);
             token.safeTransferFrom(msg.sender, recipients[i], amounts[i]);
+            uint256 received = token.balanceOf(recipients[i]) - balanceBefore;
+            if (received != amounts[i]) {
+                revert InexactTransfer(recipients[i], amounts[i], received);
+            }
         }
 
         emit AirdropExecuted(address(token), msg.sender, recipients.length, total);
