@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07110f">
+  <title>DexLaunchpad · 批量空投</title>
+  <link rel="stylesheet" href="./airdrop.css">
+  <script src="./airdrop-config.js"></script>
+  <script type="module" src="./airdrop.js"></script>
+</head>
+<body>
+  <main class="airdrop-shell">
+    <header class="topbar"><a class="brand" href="./index.html"><span class="brand-mark">D</span> DexLaunchpad</a><nav><a href="./index.html">返回首页</a><span class="network">BNB Smart Chain 主网</span></nav></header>
+    <section class="intro"><p class="eyebrow">PROJECT GROWTH / AIRDROP</p><h1>一次整理，<em>批量分发。</em></h1><p>导入 CSV，核验地址和金额，确认总额后通过一笔链上交易完成 ERC-20 空投。</p><div class="steps"><span class="active">01 导入名单</span><span>02 核验预览</span><span>03 钱包确认</span></div></section>
+    <section class="panel">
+      <div class="panel-heading"><div><small>TOKEN & RECIPIENTS</small><h2>空投配置</h2><p>支持标准 ERC-20 的 BSC 代币。拒绝转账扣税等导致收款金额不准确的代币。</p></div><span class="limit">最多 200 个地址 / 批次</span></div>
+      <label class="field">代币合约地址<input id="token-address" placeholder="0x..." autocomplete="off"></label>
+      <div class="token-info" id="token-info">输入代币合约地址后读取名称、符号、小数位和钱包余额。</div>
+      <div class="field"><div class="label-row"><label for="csv-file">空投名单 CSV</label><a id="download-template" href="data:text/csv;charset=utf-8,address%2Camount%0A" download="airdrop-template.csv">下载模板</a></div><input id="csv-file" type="file" accept=".csv,text/csv"><textarea id="csv-data" rows="8" spellcheck="false" placeholder="address,amount&#10;0x1111111111111111111111111111111111111111,100&#10;0x2222222222222222222222222222222222222222,250"></textarea><small>两列格式：address,amount。金额使用代币显示单位，不要填写 wei。</small></div>
+      <div class="actions"><button id="validate-button" type="button">校验并预览</button><button id="clear-button" class="secondary" type="button">清空名单</button></div>
+      <div id="summary" class="summary" hidden></div>
+      <div class="table-wrap"><table><thead><tr><th>#</th><th>接收地址</th><th>空投数量</th><th>校验</th></tr></thead><tbody id="preview-body"><tr><td colspan="4">导入 CSV 后点击“校验并预览”。</td></tr></tbody></table></div>
+      <div class="cost" id="cost"><span>费用预估</span><strong>等待校验</strong><small>平台不收取额外服务费；实际网络 Gas 以钱包确认页为准。</small></div>
+      <button id="airdrop-button" class="primary" type="button" disabled>连接钱包并执行空投</button>
+      <div class="wallet-row"><button id="connect-button" class="secondary" type="button">连接钱包</button><span id="wallet-status">尚未连接钱包</span></div>
+      <div id="status" class="status" role="status" aria-live="polite">请先填写代币合约地址并导入 CSV。</div>
+      <div id="result" class="result" hidden></div>
+    </section>
+    <section class="notice"><b>安全提示</b><p>网站不会索取或保存私钥。执行时先授权本批次所需的精确代币总额，再调用空投合约；授权和空投分别由钱包签名。仅支持标准、精确转账 ERC-20；带转账税、重基准或特殊转账逻辑的代币可能无法使用。请核对代币合约、接收地址、金额和 BNB Gas。空投合约地址配置并完成链上部署前，执行按钮会保持关闭。</p></section>
+    <footer>DEXLAUNCHPAD · BNB CHAIN · SELF-CUSTODY</footer>
+  </main>
+</body>
+</html>
